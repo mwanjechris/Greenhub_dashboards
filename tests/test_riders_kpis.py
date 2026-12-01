@@ -135,6 +135,10 @@ class TestRidersKpis(TransactionCase):
         self.assertEqual(fleet["unassigned"]["refinancing"], 1)
         self.assertEqual(sum(r["total"] for r in fleet["matrix"]["rows"]), fleet["fleet_total"])
         self.assertEqual(fleet["uncategorised"], 0)
+        help_cats = [h["category"] for h in fleet["category_help"]]
+        self.assertEqual(help_cats[:-1], [c["category"] for c in fleet["matrix"]["columns"]],
+                         "every column has a plain-language meaning")
+        self.assertTrue(all(h["text"] for h in fleet["category_help"]))
 
     def test_licences(self):
         self._fixture_only()

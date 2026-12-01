@@ -109,6 +109,10 @@ class TestPortfolioCollections(TransactionCase):
         self.assertEqual((g["opening"], g["first_time"], g["returning"], g["exits"], g["closing"]), (2, 2, 0, 1, 3))
         self.assertTrue(g["ok"])
         self.assertEqual(g["retention"], 50.0)
+        self.assertEqual(g["net_growth_pct"], 50.0, "(3 - 2) / 2")
+        trends = self.env["gh.kpi.service"]._riders_trends(self.today, None, "week", "26w")
+        self.assertEqual(trends["net_growth"]["pct"], 50.0)
+        self.assertEqual((trends["net_growth"]["opening"], trends["net_growth"]["closing"]), (2, 3))
 
     # ---------------------------------------------------------------- targets and budget
     def _xlsx(self, rows):
@@ -160,6 +164,30 @@ class TestPortfolioCollections(TransactionCase):
             failed = {k: v.get("error") for k, v in payload.items()
                       if isinstance(v, dict) and v.get("ok") is False and v.get("error") != "live_only"}
             self.assertFalse(failed, f"{method}: {failed}")
+
+    def test_round_2026_12_feedback_payload(self):
+        """Client feedback 1 Dec 2026: UGX bands, weekly losses, new defaults %, waiting days, freshness."""
+        service = self.env["gh.kpi.service"]
+        group = self.env["gh.product.group"].create({"name": "Band test", "weekly_instalment_ref": 78940})
+        core = service._portfolio_core([])
+        row = next(b for b in core["band_ugx"] if b["group"] == "Band test")
+        self.assertEqual(row["limits"], [10000.0, 30000.0, 75000.0, 100000.0, 160000.0],
+                         "instalment multiples × 78,940, rounded to 100")
+        group.unlink()
+        payload = service.get_portfolio_dashboard()
+        defaults = payload["defaults"]
+        self.assertIn("weekly", defaults)
+        self.assertIn("new_this_year", defaults)
+        if defaults["weekly"]:
+            self.assertLessEqual(len(defaults["weekly"]), 26)
+        rep = payload["repossessions"]
+        self.assertIn("waiting_rows", rep)
+        self.assertEqual(rep["reconcile"]["riders_refinancing"],
+                         rep["reconcile"]["waiting_available"] + rep["reconcile"]["other_available"])
+        fresh = service.get_data_freshness()
+        self.assertEqual(fresh["today"], fields.Date.to_string(self.today))
+        if fresh["last_payment"]:
+            self.assertEqual(fresh["days_since"], (self.today - fields.Date.to_date(fresh["last_payment"])).days)
 
     def test_licence_reminder_once(self):
         rider = self.env["rider"].create({"first_name": "L", "last_name": "Ic",

@@ -208,7 +208,7 @@ class GhKpiService(models.AbstractModel):
         cat_labels = dict(self.env["gh.vehicle.category.rule"]._fields["category"].selection)
         shown_cats = [c for c, _l in self.env["gh.vehicle.category.rule"]._fields["category"].selection
                       if c != "test" or not config.exclude_test_vehicles]
-        group_keys = [(g.id, g.name, g.color_slot) for g in groups] + [(UNMAPPED, _("Model not mapped"), False)]
+        group_keys = [(g.id, g.name, g.color_slot) for g in groups] + [(UNMAPPED, _("Model not in a product group"), False)]
         matrix = {gk[0]: defaultdict(list) for gk in group_keys}
         for vid in fleet_ids:
             vehicle = vehicles.browse(vid)
@@ -253,8 +253,43 @@ class GhKpiService(models.AbstractModel):
             "uncategorised": sum(1 for vid in fleet_ids if categories[vid] == "other"),
             "has_rules": bool(self.env["gh.vehicle.category.rule"].sudo().search_count([])),
             "matrix": {"columns": column_totals, "rows": matrix_rows},
+            "category_help": self._category_help(shown_cats, cat_labels),
             "available_by_model": available_by_model,
         }
+
+    def _category_help(self, shown_cats, cat_labels):
+        """Plain-language meaning of each vehicle-distribution column, read from the live rules."""
+        Vehicle = self.env["fleet.vehicle"]
+        state_field = Vehicle._fields.get("state")
+        state_labels = dict(state_field._description_selection(self.env)) if state_field and state_field.type == "selection" else {}
+        rules = self.env["gh.vehicle.category.rule"].sudo().search([])
+        out = []
+        for cat in shown_cats:
+            parts = []
+            for rule in rules.filtered(lambda r: r.category == cat):
+                bits = []
+                states = rule._state_list()
+                if states:
+                    bits.append(_("state %s", " / ".join(state_labels.get(st, st) for st in states)))
+                if rule.tag_ids:
+                    bits.append(_("tag %s", " / ".join(rule.tag_ids.mapped("name"))))
+                if rule.on_active_contract:
+                    bits.append(_("on a running or paused contract"))
+                if rule.ongoing_loaner:
+                    bits.append(_("out as a loaner"))
+                parts.append(", ".join(bits) or _("any vehicle"))
+            if cat == "other":
+                text = _("Vehicles that match none of the rules. Usually a bike left in a state such as Active after its "
+                         "contract ended: correct the vehicle's state in Fleet, or add a rule.")
+            elif parts:
+                text = "; or ".join(parts)
+            else:
+                text = _("No rule uses this category yet.")
+            out.append({"category": cat, "label": cat_labels[cat], "text": text})
+        out.append({"category": UNMAPPED, "label": _("Model not in a product group"),
+                    "text": _("Row for vehicles whose model is not listed under any product group "
+                              "(Configuration › Product groups › Vehicle models).")})
+        return out
 
     def _referrals(self, on, product_group_id):
         """R14: contracts started in the look-back window, by referral source."""
@@ -297,6 +332,13 @@ class GhKpiService(models.AbstractModel):
             fleet_ids = set(fleet["fleet_domain"][0][2])
             accidents = accidents.filtered(lambda a: a.vehicle_id.id in fleet_ids)
         active_bikes = fleet["on_contract"]["value"]
+        # Workshop logs of an accident type: shown next to the accident records, never added to them
+        service_types = config._accident_service_types()
+        logs = self.env["fleet.vehicle.log.services"].sudo().search(
+            [("service_type_id", "in", service_types.ids), ("date", ">", since), ("date", "<=", on)]) if service_types else \
+            self.env["fleet.vehicle.log.services"]
+        if product_group_id:
+            logs = logs.filtered(lambda log: log.vehicle_id.id in fleet_ids)
 
         contracts = self._active_contracts(product_group_id)
         riders = self.env["rider"].sudo().browse(list(self._rider_contract_map(contracts)))
@@ -329,7 +371,9 @@ class GhKpiService(models.AbstractModel):
         return {
             "accidents": {"value": len(accidents), "days": config.accident_window_days,
                           "per_100": round(100.0 * len(accidents) / active_bikes, 1) if active_bikes else None,
-                          "domain": [("id", "in", accidents.ids)]},
+                          "domain": [("id", "in", accidents.ids)],
+                          "workshop": len(logs), "workshop_domain": [("id", "in", logs.ids)],
+                          "workshop_types": ", ".join(service_types.mapped("name"))},
             "licences": {
                 "total": total, "notice_days": config.licence_notice_days,
                 "counts": {k: {"count": len(v), "pct": self._pct(len(v), total), "domain": [("id", "in", v)]}
@@ -432,6 +476,8 @@ class GhKpiService(models.AbstractModel):
                 "exits_default": exit_types.get("repossession_default", 0),
                 "exits_other": exit_types.get("voluntary_return", 0) + exit_types.get("other", 0),
                 "retention": self._pct(len(prev & cur), len(prev)),
+                # net growth: (closing - opening) / opening, signed
+                "net_growth_pct": round(100.0 * (len(cur) - len(prev)) / len(prev), 1) if prev else None,
                 "ok": len(prev) + len(additions) - len(exits) == len(cur),
             })
         return rows[-limit:]
@@ -458,6 +504,11 @@ class GhKpiService(models.AbstractModel):
             monthly = {"pct": self._pct(len(prev & cur), len(prev)), "retained": len(prev & cur),
                        "cohort": len(prev), "month": fields.Date.to_string(month_ends[-1])}
         weekly = [g["retention"] for g in growth if g["retention"] is not None]
+        net_growth = None
+        if growth:
+            first_open, last_close = growth[0]["opening"], growth[-1]["closing"]
+            net_growth = {"opening": first_open, "closing": last_close, "since": growth[0]["end"], "until": growth[-1]["end"],
+                          "pct": round(100.0 * (last_close - first_open) / first_open, 1) if first_open else None}
         snaps = self.env["gh.kpi.snapshot"].sudo().search([
             ("period_type", "=", grain), ("period_end", "in", ends), ("company_id", "=", self.env.company.id),
             ("metric_code", "in", ["R05", "R06"])])
@@ -471,7 +522,7 @@ class GhKpiService(models.AbstractModel):
         return {
             "grain": grain, "range": range_key, "periods": [g["end"] for g in growth],
             "active": [g["closing"] for g in growth], "growth": growth,
-            "lifetime": lifetime, "monthly": monthly,
+            "lifetime": lifetime, "monthly": monthly, "net_growth": net_growth,
             "weekly_avg": round(sum(weekly) / len(weekly), 1) if weekly else None,
             "demo": [demo.get(g["end"], {}) for g in growth],
             "unassigned": [unassigned.get(g["end"], {}) for g in growth],
@@ -567,11 +618,34 @@ class GhKpiService(models.AbstractModel):
         if fleet.get("ok"):
             s07 = sum(r["total"] for r in fleet["matrix"]["rows"])
             checks.append({"code": "R07", "ok": s07 == fleet["fleet_total"] and not fleet["uncategorised"],
-                           "message": _("Vehicle categories sum to %(s)s of %(t)s; %(u)s match no category rule",
+                           "message": _("Vehicle categories sum to %(s)s of %(t)s; %(u)s match no category rule "
+                                        "(see \"No rule matched\": usually a bike still Active after its contract ended)",
                                         s=s07, t=fleet["fleet_total"], u=fleet["uncategorised"])})
         return checks
 
     # ------------------------------------------------------------------ public
+    @api.model
+    def get_data_freshness(self):
+        """When the last payment reached Odoo. Day-based figures (days past due, PAR, licence expiry) are worked
+        out against today, so a database that stopped receiving payments (a copy, or a broken payment feed)
+        shows instalments as overdue that were in fact paid. The banner makes that visible."""
+        self._check_access()
+        today = self._today()
+        company = self.env.company.id
+        pay = self.env["account.payment"].sudo().search(
+            [("payment_type", "=", "inbound"), ("state", "not in", ("draft", "canceled")), ("company_id", "=", company)],
+            order="date desc", limit=1)
+        last = pay.date if pay else None
+        receipt_at = None
+        if "api.payment" in self.env:
+            receipt = self.env["api.payment"].sudo().search([], order="create_date desc", limit=1)
+            receipt_at = receipt.create_date if receipt else None
+            if receipt_at and (not last or receipt_at.date() > last):
+                last = receipt_at.date()
+        return {"today": fields.Date.to_string(today), "last_payment": fields.Date.to_string(last) if last else False,
+                "last_receipt_at": fields.Datetime.to_string(receipt_at) if receipt_at else False,
+                "days_since": (today - last).days if last else None}
+
     @api.model
     def get_riders_dashboard(self, product_group_id=None, grain="week", as_of=False, range_key="26w"):
         """Riders & Customers payload. Today = live; a past week end = snapshots."""

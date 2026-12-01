@@ -17,6 +17,7 @@
           <span class="gh-pill"><span class="gh-dot"/>Live · successful mobile-money receipts</span>
           <span class="gh-meta-t" t-if="ok('core')"><t t-esc="periodTitle"/> · cash collected, not accounting revenue</span>
         </div>
+        <t t-call="greenhub_dashboards.GhFreshness"/>
       </div>
       <div class="gh-hr" t-if="ok('core')">
         <div class="gh-logo">GREENHUB<small>DRIVING PROGRESS</small></div>

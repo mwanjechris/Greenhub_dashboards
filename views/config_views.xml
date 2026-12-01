@@ -15,6 +15,7 @@
                             <field name="youth_age_limit"/>
                             <field name="licence_notice_days"/>
                             <field name="accident_window_days"/>
+                            <field name="accident_service_type_ids" widget="many2many_tags" placeholder="Names containing 'accident'"/>
                             <field name="referral_window_weeks"/>
                             <field name="exclude_test_vehicles"/>
                         </group>

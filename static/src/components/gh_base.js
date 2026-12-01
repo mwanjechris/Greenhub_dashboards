@@ -3,7 +3,7 @@
 import { useService } from "@web/core/utils/hooks";
 import { Component, onWillStart, onWillUnmount, useExternalListener, useState } from "@odoo/owl";
 import { GhHelp, loadGuide } from "./gh_help";
-import { fmtDate, fmtInt, fmtMoney, fmtPct, moneyParts, shortDate, slotColor } from "./gh_common";
+import { fmtDate, fmtInt, fmtMoney, fmtPct, moneyParts, shortDate, signedPct, slotColor } from "./gh_common";
 import { GhChart } from "./gh_chart";
 
 /**
@@ -23,12 +23,12 @@ export class GhDashboardBase extends Component {
     setup() {
         this.orm = useService("orm");
         this.action = useService("action");
-        Object.assign(this, { fmtDate, fmtInt, fmtMoney, fmtPct, moneyParts, shortDate, slotColor });
+        Object.assign(this, { fmtDate, fmtInt, fmtMoney, fmtPct, moneyParts, shortDate, signedPct, slotColor });
         this.state = useState(Object.assign({
             data: null, loading: true, loadError: null, productGroupId: false, grain: "week",
-            showCodes: false, showChecks: false, hints: this.hintsPref(),
+            showCodes: false, showChecks: false, hints: this.hintsPref(), fresh: null,
         }, this.initialState()));
-        onWillStart(() => this.load());
+        onWillStart(() => Promise.all([this.load(), this.loadFreshness()]));
         this.setupHelp();
     }
 
@@ -90,6 +90,15 @@ export class GhDashboardBase extends Component {
             this.state.loadError = err?.data?.message || err?.message?.data?.message || err?.message || "Unknown error";
         } finally {
             this.state.loading = false;
+        }
+    }
+
+    /** Date of the last payment in Odoo; never blocks or breaks the dashboard. */
+    async loadFreshness() {
+        try {
+            this.state.fresh = await this.orm.call("gh.kpi.service", "get_data_freshness", []);
+        } catch (err) {
+            console.error("Green Hub data freshness failed", err);
         }
     }
 

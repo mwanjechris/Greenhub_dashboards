@@ -67,13 +67,15 @@ export class RidersDashboard extends GhDashboardBase {
     }
 
     get demoChart() {
-        const keys = ["m_u", "f_u", "m_o", "f_o"];
+        // "unknown" included so the shares use the same base as the current breakdown (R05)
+        const keys = ["m_u", "f_u", "m_o", "f_o", "unknown"];
         const limit = this.ok("core") ? this.d.core.youth.limit : 35;
         return {
             labels: this.labels, h: 200,
             cats: [
                 { name: `Men <${limit}`, color: "--s-zembo" }, { name: `Women <${limit}`, color: "--s-iqube" },
                 { name: `Men ${limit}+`, color: "--s-niu" }, { name: `Women ${limit}+`, color: "--s-4" },
+                { name: "Unknown age or gender", color: "--gh-on-dark" },
             ],
             data: this.t.demo.map((d) => keys.map((k) => d[k] || 0)),
             onClick: (i) => this.growth(this.t.growth[i].end, "closing", "Active riders"),

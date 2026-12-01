@@ -12,7 +12,7 @@ export class PortfolioDashboard extends GhDashboardBase {
     heroHelp = "P02";
 
     initialState() {
-        return { asOf: false, year: false, range: "26w" };
+        return { asOf: false, year: false, range: "26w", lossGrain: "month" };
     }
 
     params() {
@@ -85,6 +85,17 @@ export class PortfolioDashboard extends GhDashboardBase {
                  topLabels: m.map((r) => (r.loss_pct !== null ? r.loss_pct.toFixed(1) + "%" : "")),
                  series: [{ name: "Default loss", values: m.map((r) => r.loss || 0), color: "--gh-red" }],
                  onClick: (i) => this.lossItems(m[i].from, m[i].to, `Default losses · ${m[i].month}`) };
+    }
+
+    get weeklyLossChart() {
+        const w = this.d.defaults.weekly;
+        return { labels: w.map((r) => r.label), h: 200, yFmt: (v) => this.fmtMoney(v), tipFmt: (v) => this.fmtInt(v),
+                 series: [{ name: "Default loss", values: w.map((r) => r.loss || 0), color: "--gh-red" }],
+                 onClick: (i) => this.lossItems(w[i].from, w[i].to, `Default losses · week ending ${w[i].label}`) };
+    }
+
+    get defaultTrendRows() {
+        return this.d.default_trend.rows.slice(-6).reverse();
     }
 
     get defaultTrend() {

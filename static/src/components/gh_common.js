@@ -28,6 +28,14 @@ export function fmtPct(value) {
     return `${value.toFixed(1)}%`;
 }
 
+/** Signed percentage to 1 dp: +2.1% / -0.5% / 0.0%, or an em dash. */
+export function signedPct(value) {
+    if (value === null || value === undefined || value === false) {
+        return "—";
+    }
+    return `${value > 0 ? "+" : ""}${value.toFixed(1)}%`;
+}
+
 export function fmtDate(isoDate) {
     if (!isoDate) {
         return "—";

@@ -98,7 +98,9 @@ class GhKpiServiceGuide(models.AbstractModel):
             _("Where every bike in the fleet is: with a rider, available, in repair, sold, decommissioned and so on."),
             _("Each vehicle is placed in exactly one category by the vehicle category rules, read in order; the first "
               "rule that matches wins. The table shows product group by category. Every row and column adds up to "
-              "the fleet, and the tick under the table confirms it."),
+              "the fleet, and the tick under the table confirms it. \"What each column means\" under the table lists "
+              "the rules behind every column. \"No rule matched\" holds bikes no rule fits; the row \"Model not in a "
+              "product group\" holds bikes whose model is not listed under any product group."),
             _("Vehicle state, vehicle tags, active contracts and the loaner-bike log."),
             _("Click a cell to open those vehicles, a row total for the product group, a column total for the category."),
             _("A warning here usually means a bike matches no rule, or a bike was left in the state Active after its "
@@ -140,7 +142,9 @@ class GhKpiServiceGuide(models.AbstractModel):
             _("Opening riders + first-time riders + returning riders − exits = closing riders. First-time = never "
               "active in any earlier period. Returning = was active before, left, and came back. Exits are split into "
               "planned (completed or upgraded), default (repossessed) and other (voluntary return or no reason recorded). "
-              "The Check column confirms the sum for every period."),
+              "The Check column confirms the sum for every period. Net growth = (closing − opening) ÷ opening, "
+              "shown for each period and, above the chart, for the whole selected range; it is negative when "
+              "more riders left than joined."),
             _("Contract snapshots at each period end. Exit reasons come from Configuration › Exit types."),
             _("Click a bar or a number to open exactly those riders."),
             _("If many exits fall under \"other\", closure reasons are not being recorded on contracts or terminations."))
@@ -155,7 +159,8 @@ class GhKpiServiceGuide(models.AbstractModel):
         add("R15", "riders", _("Gender and age over time"),
             _("Whether the mix of men, women, youth and older riders is changing."),
             _("The Gender and age split (R05) at each period end, as shares of the active riders at that date. "
-              "Age is taken at each date, so a rider moves group on their birthday."),
+              "Riders with no gender or no date of birth are shown as \"Unknown age or gender\", so the shares use "
+              "the same base as the current split. Age is taken at each date, so a rider moves group on their birthday."),
             _("Stored weekly and monthly snapshots."),
             _("Click a column to open the riders active at that date."),
             _("Kept for the whole portfolio only, so it is hidden when a product filter is on."))
@@ -169,9 +174,12 @@ class GhKpiServiceGuide(models.AbstractModel):
         add("R17", "riders", _("Accidents"),
             _("How many accidents were reported recently, and how that compares with the size of the fleet on the road."),
             _("Accident records dated in the last %(days)s days. Rate = accidents ÷ bikes on contract × 100, "
-              "that is, accidents per 100 bikes on contract.", days=s["accident_days"]),
-            _("Accident records in Fleet. The number of days is in Dashboard settings."),
-            _("Opens the accident records."),
+              "that is, accidents per 100 bikes on contract. Workshop logs of an accident type in the same window "
+              "are shown next to it (\"+N in workshop logs\") but not added, because the same accident may be "
+              "recorded in both places.", days=s["accident_days"]),
+            _("Accident records in Fleet, and workshop (service) logs of the types chosen in Dashboard settings "
+              "(empty = types whose name contains \"accident\"). The number of days is in Dashboard settings."),
+            _("Opens the accident records; the workshop line opens those logs."),
             _("There is no split by type of accident because the accident record has no type field."))
         add("R18", "riders", _("Licences expiring"),
             _("Which active riders are about to ride without a valid licence."),
@@ -247,7 +255,9 @@ class GhKpiServiceGuide(models.AbstractModel):
             _("Read in this order. Default: the contract is in default. Ahead: payment status is Ahead. On track: no "
               "arrears, or payment status is On track. Otherwise the size of the arrears decides, measured in "
               "%(basis)s: On track up to %(b0)s, No risk up to %(b1)s, Low risk up to %(b2)s, At risk up to %(b3)s, "
-              "High risk up to %(b4)s, Critical above that. The bar and table must add up to Active contracts.",
+              "High risk up to %(b4)s, Critical above that. The bar and table must add up to Active contracts. "
+              "When the limits are instalment multiples, the table under the bands gives the same limits in money for "
+              "each product's usual weekly instalment.",
               basis=s["basis"], b0=s["bands"][0], b1=s["bands"][1], b2=s["bands"][2], b3=s["bands"][3], b4=s["bands"][4]),
             _("Payment status and arrears on each contract. The limits are in Dashboard settings."),
             _("Click a segment or a row to open the contracts in that category."))
@@ -265,7 +275,9 @@ class GhKpiServiceGuide(models.AbstractModel):
         add("P13", "portfolio", _("Current default rate"),
             _("What share of the lending book is in default right now."),
             _("Contracts in default ÷ reporting portfolio. The reporting portfolio is the active contracts plus the "
-              "contracts counted as in default. Definition of \"in default\" in force: %(scope)s.", scope=s["default_scope"]),
+              "contracts counted as in default. Definition of \"in default\" in force: %(scope)s. New defaults in the "
+              "year = contracts with a default-tracking entry dated in the year, shown as a share of active contracts.",
+              scope=s["default_scope"]),
             _("Payment status, the default-tracking log and written-off instalments. The definition is chosen in "
               "Dashboard settings."),
             _("Opens the contracts in default."))
@@ -281,11 +293,12 @@ class GhKpiServiceGuide(models.AbstractModel):
             _("Default losses year to date (P14) ÷ months elapsed in the year, counted in days so a part month "
               "counts as a part."),
             _("Same as Default losses."))
-        add("P16", "portfolio", _("Monthly default losses"),
-            _("How much was written off in each month of the year."),
-            _("Posted journal entries on the write-off account(s), month by month."),
+        add("P16", "portfolio", _("Monthly and weekly default losses"),
+            _("How much was written off in each month, or each week, of the year."),
+            _("Posted journal entries on the write-off account(s), month by month; switch to Week for weeks ending "
+              "Sunday (the latest 26 weeks of the year)."),
             _("Odoo Accounting."),
-            _("Click a bar to open that month's journal items."),
+            _("Click a bar to open that period's journal items."),
             _("This panel is also the default-loss trend (P19 in the specification)."))
         add("P17", "portfolio", _("Default loss against revenue"),
             _("How big the losses are compared with what the business earned in the same month."),
@@ -295,14 +308,17 @@ class GhKpiServiceGuide(models.AbstractModel):
         add("P18", "portfolio", _("Default rate trend"),
             _("Whether defaults are speeding up or easing."),
             _("Two series per month: contracts that entered default during the month, and contracts in default at "
-              "the month end."),
+              "the month end. The table gives both as a share of the active contracts at that month end."),
             _("New defaults from the default-tracking log; contracts in default from stored snapshots."),
             _("Click a point to open the contracts."))
         add("P20", "portfolio", _("Repossession to refinancing"),
             _("How fast a repossessed bike gets back on the road with a new rider."),
             _("Contracts that ended in the selected year because of repossession or default. For each bike, the days "
               "from the end of that contract to the start of the next contract on the same bike. The panel shows the "
-              "average, the median and the bikes still waiting."),
+              "average, the median and the bikes still waiting, with the days each one has waited so far (to the "
+              "as-of date) and their average. The note at the bottom reconciles the bikes waiting with the "
+              "re-financing count on Riders & Customers, which includes every available bike that was ever on a "
+              "contract, whatever the reason it came back."),
             _("Contract end and termination dates, and Configuration › Exit types (which decides what counts as a "
               "repossession)."),
             _("Opens the contracts, the refinanced ones, or the bikes still waiting."),
@@ -581,6 +597,13 @@ class GhKpiServiceGuide(models.AbstractModel):
             _("Stored weekly snapshots."),
             "",
             _("Fleet, licence and accident panels exist only live, so they are hidden for a past date."), code="")
+        add("F:data as of", "controls", _("Data as of"),
+            _("The date of the last payment that reached Odoo."),
+            _("The latest customer payment or app receipt. Days past due, PAR and licence expiry are counted to "
+              "today, so when no payment has arrived for two days or more the line turns amber: instalments paid "
+              "after that date would show as overdue."),
+            _("Customer payments and app receipts."), "",
+            _("On a test copy of the live database this shows the date the copy was taken."), code="")
         add("F:trend", "controls", _("Trend"),
             _("Whether the charts step by week or by month."),
             _("Weeks run Monday to Sunday. Months are calendar months."),

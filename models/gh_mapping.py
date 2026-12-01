@@ -11,7 +11,7 @@ VEHICLE_CATEGORIES = [
     ("in_repair", "In repair"),
     ("test", "Test bike"),
     ("pending", "Not yet in service"),
-    ("other", "Other"),
+    ("other", "No rule matched"),
 ]
 
 # Fixed colour slot per product group. Colour follows the entity: filtering

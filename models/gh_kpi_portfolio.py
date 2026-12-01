@@ -7,7 +7,7 @@ from dateutil.relativedelta import relativedelta
 
 from odoo import _, api, fields, models
 
-from .gh_history import PAR_ORDER, RISK_ORDER, month_ends
+from .gh_history import PAR_ORDER, RISK_ORDER, month_ends, week_ends
 
 RISK_LABELS = {
     "ahead": "Ahead", "ontrack": "On track", "norisk": "No risk", "low": "Low risk",
@@ -85,6 +85,7 @@ class GhKpiServicePortfolio(models.AbstractModel):
         running = sum(1 for r in active if r["state"] == "running")
         default_rows = [r for r in rows if r["in_default"]]
         return {
+            "band_ugx": self._band_ugx(active),
             "active_contracts": {"value": n, "running": running, "paused": n - running, "domain": [("id", "in", ids)]},
             "total_arrears": {"value": arrears, "late_fees": fees,
                               "domain": [("id", "in", [r["contract_id"] for r in active if r["arrears"] > 0])]},
@@ -109,6 +110,23 @@ class GhKpiServicePortfolio(models.AbstractModel):
                      "domain": [("id", "in", by("par_bucket", (k,)))]} for k in PAR_ORDER],
             "default_ids": [r["contract_id"] for r in default_rows],
         }
+
+    def _band_ugx(self, active):
+        """When bands are instalment multiples, the same limits in money for each product's usual instalment."""
+        config = self.env["gh.dashboard.config"]._get_config()
+        if config.risk_band_basis != "instalments":
+            return []
+        lim = config._band_limits()
+        out = []
+        for group in self.env["gh.product.group"].sudo().search([]):
+            inst = [r["instalment"] for r in active if r["product_group_id"] == group.id and r["instalment"]]
+            ref = group.weekly_instalment_ref or (median(inst) if inst else 0.0)
+            if not ref:
+                continue
+            out.append({"group": group.name, "slot": group.color_slot, "instalment": ref,
+                        "from_setting": bool(group.weekly_instalment_ref), "contracts": len(inst),
+                        "limits": [round(v * ref, -2) for v in lim]})
+        return out
 
     def _ever_late_fee_ids(self, contract_ids):
         Schedule = self.env["payment.schedule"].sudo()
@@ -147,6 +165,23 @@ class GhKpiServicePortfolio(models.AbstractModel):
             monthly.append({"month": start.strftime("%b"), "loss": loss, "revenue": revenue,
                             "from": fields.Date.to_string(start), "to": fields.Date.to_string(min(end, through)),
                             "loss_pct": self._pct(loss, revenue) if loss is not None and revenue else None})
+        weekly = []
+        if loss_accounts and through >= year_start:
+            per_day = self.env["account.move.line"].sudo()._read_group(
+                [("account_id", "in", loss_accounts.ids), ("parent_state", "=", "posted"), ("date", ">=", year_start),
+                 ("date", "<=", through), ("company_id", "=", self.env.company.id)], ["date:day"], ["balance:sum"])
+            per_day = [(fields.Date.to_date(d), b or 0.0) for d, b in per_day]
+            for end in week_ends(year_start, through + timedelta(days=6)):
+                start = max(end - timedelta(days=6), year_start)
+                if start > through:
+                    break
+                stop = min(end, through)
+                weekly.append({"label": end.strftime("%d %b"), "end": fields.Date.to_string(end),
+                               "from": fields.Date.to_string(start), "to": fields.Date.to_string(stop),
+                               "loss": sum(b for d, b in per_day if start <= d <= stop)})
+        new_ids = set(self.env["default.tracking"].sudo().search(
+            [("date", ">=", year_start), ("date", "<=", through)]).mapped("contract_id").ids)
+        active_n = sum(1 for r in rows if r["is_active"])
         return {
             "year": year,
             "scope": config.default_scope,
@@ -159,16 +194,20 @@ class GhKpiServicePortfolio(models.AbstractModel):
             "ytd_from": fields.Date.to_string(year_start), "ytd_to": fields.Date.to_string(through),
             "months_elapsed": round(months_elapsed, 1),
             "monthly": monthly,
+            "weekly": weekly[-26:], "weekly_total": sum(w["loss"] for w in weekly),
+            "new_this_year": {"value": len(new_ids), "pct": self._pct(len(new_ids), active_n), "of": active_n,
+                              "domain": [("id", "in", sorted(new_ids))]},
             "loss_accounts_mapped": bool(loss_accounts), "loss_account_ids": loss_accounts.ids,
             "loss_accounts": ", ".join(loss_accounts.mapped("display_name")),
         }
 
-    def _repossessions(self, year, product_group_id):
+    def _repossessions(self, year, product_group_id, on=None):
         Exit = self.env["gh.exit.type.rule"]
         Contract = self.env["rider.contract"].sudo()
         ended = Contract.search([("state", "in", ("closed", "terminated")), ("bike_id", "!=", False)])
         by_product, _m, _g = self.env["gh.product.group"]._group_maps()
-        rows, waiting, days, refinanced = [], [], [], []
+        on = on or self._today()
+        rows, waiting, days, refinanced, waiting_rows = [], [], [], [], []
         for c in ended:
             end_date = c.termination_date or c.contract_end_date
             if not end_date or end_date.year != year or Exit._exit_type(c) != "repossession_default":
@@ -183,8 +222,23 @@ class GhKpiServicePortfolio(models.AbstractModel):
                 refinanced.append(nxt.id)
             else:
                 waiting.append(c.bike_id.id)
+                waiting_rows.append({"bike_id": c.bike_id.id, "bike": c.bike_id.display_name, "contract": c.display_name,
+                                     "contract_id": c.id, "since": fields.Date.to_string(end_date),
+                                     "days": (on - end_date).days})
             rows.append(c.id)
+        waiting_rows.sort(key=lambda r: -r["days"])
+        # Riders & Customers counts every available bike that was ever on a contract as "re-financing";
+        # show how this year's default repossessions fit inside that number.
+        fleet = self._fleet(on, product_group_id)
+        refi = set(fleet["unassigned"]["refi_domain"][0][2])
+        waiting_set = set(waiting)
+        reconcile = {"riders_refinancing": len(refi), "waiting_available": len(waiting_set & refi),
+                     "waiting_not_available": len(waiting_set - refi), "other_available": len(refi - waiting_set),
+                     "other_domain": [("id", "in", sorted(refi - waiting_set))],
+                     "not_available_domain": [("id", "in", sorted(waiting_set - refi))]}
         return {"repossessed": len(rows), "refinanced": len(days), "waiting": len(waiting),
+                "waiting_rows": waiting_rows, "reconcile": reconcile,
+                "avg_waiting_days": round(sum(r["days"] for r in waiting_rows) / len(waiting_rows), 1) if waiting_rows else None,
                 "avg_days": round(sum(days) / len(days), 1) if days else None,
                 "median_days": median(days) if days else None,
                 "waiting_domain": [("id", "in", waiting)], "domain": [("id", "in", rows)],
@@ -196,11 +250,17 @@ class GhKpiServicePortfolio(models.AbstractModel):
         snaps = self.env["gh.kpi.snapshot"].sudo().search(
             [("metric_code", "=", "P13"), ("period_type", "=", grain), ("period_end", ">=", date_from),
              ("company_id", "=", self.env.company.id)], order="period_end")
+        actives = {s.period_end: s.value_count for s in self.env["gh.kpi.snapshot"].sudo().search(
+            [("metric_code", "=", "P01"), ("period_type", "=", grain), ("period_end", "in", snaps.mapped("period_end")),
+             ("company_id", "=", self.env.company.id), ("dim_key", "in", [False, ""])])}
         out = []
         for snap in snaps:
             start = snap.period_start
             new = {e.contract_id.id for e in events if start <= e.date <= snap.period_end}
-            out.append({"end": fields.Date.to_string(snap.period_end), "new": len(new), "outstanding": snap.value_count})
+            active = actives.get(snap.period_end)
+            out.append({"end": fields.Date.to_string(snap.period_end), "new": len(new), "outstanding": snap.value_count,
+                        "active": active, "new_pct": self._pct(len(new), active) if active else None,
+                        "outstanding_pct": self._pct(snap.value_count, active) if active else None})
         return out
 
     def _recovery(self, on, months=6):
@@ -288,7 +348,7 @@ class GhKpiServicePortfolio(models.AbstractModel):
             "band_basis": self.env["gh.dashboard.config"]._get_config().risk_band_basis,
             "core": core,
             "defaults": self._panel(self._default_block, on, rows, year),
-            "repossessions": self._panel(self._repossessions, year, product_group_id),
+            "repossessions": self._panel(self._repossessions, year, product_group_id, on),
             "default_trend": self._panel(lambda: {"rows": self._default_trend("month", date(year, 1, 1), on)}),
             "recovery": self._panel(lambda: {"rows": self._recovery(on)}),
             "trends": self._panel(self._portfolio_trends, grain, date_from, on, product_group_id),

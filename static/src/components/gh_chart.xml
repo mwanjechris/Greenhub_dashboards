@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates xml:space="preserve">
     <t t-name="greenhub_dashboards.GhChart"><div class="gh-chart" t-ref="root"/></t>
+    <!-- "data as of" line under each dashboard title; amber when no payment arrived for 2+ days -->
+    <t t-name="greenhub_dashboards.GhFreshness">
+        <div t-if="state.fresh and state.fresh.last_payment" data-gh-help="F:data as of"
+             t-att-class="'gh-fresh' + (state.fresh.days_since &gt;= 2 ? ' stale' : '')">
+            Data as of: last payment recorded <b t-esc="fmtDate(state.fresh.last_payment)"/>
+            <t t-if="state.fresh.days_since &gt;= 2"> · <t t-esc="state.fresh.days_since"/> days without a new payment. Days past due and PAR are counted to today, so instalments paid after that date show as overdue.</t>
+        </div>
+    </t>
 </templates>

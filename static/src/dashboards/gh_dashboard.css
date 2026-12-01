@@ -149,7 +149,9 @@
 /* KPI code chips must not cover the tile label */
 .gh .show-codes .gh-tile-l{padding-right:34px}
 .gh .show-codes .gh-ptitle,.gh .show-codes .gh-panel > .gh-h3{padding-right:56px}
-.gh .gh-select{background:#16242B;border:1px solid var(--gh-dark-rule);border-radius:7px;padding:4px 8px;font:500 12px var(--gh-sans);color:#fff}
+.gh .gh-select{background:#16242B;border:1px solid var(--gh-dark-rule);border-radius:7px;padding:4px 8px;font:500 12px var(--gh-sans);color:#fff;color-scheme:dark}
+/* native option list: browsers ignore the select background, so set it on the options too (client saw white-on-white) */
+.gh .gh-select option,.gh .gh-select optgroup{background:#16242B;color:#fff}
 .gh .gh-assume{font:400 11px var(--gh-sans);color:var(--gh-ink-soft);margin-top:8px}
 .gh .gh-tabs{display:flex;gap:6px;margin-left:auto}
 .gh .gh-input{background:#16242B;border:1px solid var(--gh-dark-rule);border-radius:7px;padding:3px 6px;font:500 12px var(--gh-sans);color:#fff;color-scheme:dark}
@@ -222,3 +224,18 @@
 .gh .gg-none{color:var(--gh-ink-soft);padding:30px 0;text-align:center}
 @media (max-width:900px){.gh .gg{grid-template-columns:1fr;padding-left:16px;padding-right:16px}.gh .gg-toc{position:static;flex-direction:row;flex-wrap:wrap;max-height:none}.gh .gg-toc-l{width:100%}.gh .gg-toc button{width:auto}
   .gh .gg-k dl,.gh .gg-terms div{grid-template-columns:1fr;gap:2px}.gh .gg-search{min-width:0}}
+/* signed figures (net growth) and the net-growth line above the growth chart */
+.gh .neg{color:var(--gh-red)} .gh .pos{color:var(--gh-green)}
+.gh .gh-netg{font:400 12.5px var(--gh-sans);color:var(--gh-ink);margin:2px 0 10px}
+.gh .gh-netg b{font-weight:600} .gh .gh-netg .muted{color:var(--gh-ink-soft)}
+.gh .gh-cathelp{margin:10px 0 4px;font:400 12px var(--gh-sans)}
+.gh .gh-cathelp summary{cursor:pointer;color:var(--gh-blue-step);font-weight:500}
+/* small sub-heading inside a panel, and a light segmented control for panel-level toggles */
+.gh .gh-h4{font:600 12px var(--gh-sans);color:var(--gh-ink);letter-spacing:.02em}
+.gh .gh-seg.gh-seg-light{background:var(--gh-track);border-color:var(--gh-border)}
+.gh .gh-seg.gh-seg-light button{color:var(--gh-ink-soft);padding:2px 9px;font-size:11.5px}
+.gh .gh-seg.gh-seg-light button.on{background:var(--gh-card);color:var(--gh-ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+/* data-as-of line in the header */
+.gh .gh-fresh{margin-top:10px;font:400 11.5px var(--gh-sans);color:var(--gh-on-dark);max-width:720px;line-height:1.5}
+.gh .gh-fresh b{color:var(--gh-on-dark-hi);font-weight:600}
+.gh .gh-fresh.stale{color:#F2C46B} .gh .gh-fresh.stale b{color:#FFD98A}

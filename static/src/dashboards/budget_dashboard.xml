@@ -18,6 +18,7 @@
           <span class="gh-pill" t-if="d.revenue_basis === 'excl_principal'" style="background:var(--gh-amber,#B0751A);color:#fff">Excl. lease principal · differs from Odoo's P&amp;L by design</span>
           <span class="gh-meta-t">Budget: <t t-if="d.budget" t-esc="d.budget.name"/><t t-else="">none selected</t> (Odoo report budget) · operational targets: <t t-if="d.version" t-esc="d.version.name"/><t t-else="">none approved</t></span>
         </div>
+        <t t-call="greenhub_dashboards.GhFreshness"/>
       </div>
       <div class="gh-hr" t-if="ok('pl')">
         <div class="gh-logo">GREENHUB<small>DRIVING PROGRESS</small></div>

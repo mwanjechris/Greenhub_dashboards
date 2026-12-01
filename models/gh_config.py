@@ -29,6 +29,11 @@ class GhDashboardConfig(models.Model):
     accident_window_days = fields.Integer(
         default=30, required=True, help="Look-back window for the accidents tile."
     )
+    accident_service_type_ids = fields.Many2many(
+        "fleet.service.type", string="Workshop log types that are accidents",
+        help="Workshop (service) logs of these types are shown next to the accident records on the accidents tile. "
+             "Empty = service types whose name contains 'accident'.",
+    )
     referral_window_weeks = fields.Integer(
         default=26, required=True, help="Look-back window for the referral-sources table."
     )
@@ -85,6 +90,10 @@ class GhDashboardConfig(models.Model):
     )
 
     @api.model
+    def _accident_service_types(self):
+        self.ensure_one()
+        return self.accident_service_type_ids or self.env["fleet.service.type"].sudo().search([("name", "ilike", "accident")])
+
     def _get_config(self, company=None):
         company = company or self.env.company
         config = self.sudo().search([("company_id", "=", company.id)], limit=1)
