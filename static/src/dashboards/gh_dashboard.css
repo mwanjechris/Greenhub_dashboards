@@ -55,7 +55,7 @@
 .gh .gh-date{background:#16242B;border:1px solid var(--gh-dark-rule);border-radius:7px;padding:5px 10px;font:500 12px var(--gh-sans);color:#fff;text-transform:none;letter-spacing:0}
 .gh .gh-checks{margin-left:auto;font:500 12px var(--gh-sans);color:var(--gh-on-dark-hi);text-transform:none;letter-spacing:0}
 .gh .gh-checks .ok{color:var(--gh-live)}
-.gh .gh-body{padding:26px 44px 40px;display:flex;flex-direction:column;gap:26px;max-width:1400px;margin:0 auto}
+.gh .gh-body{padding:26px 44px 40px;display:flex;flex-direction:column;gap:26px;width:100%}
 .gh .gh-h2{margin:0 0 12px;font:600 17px var(--gh-serif)}
 .gh .gh-h3{margin:0;font:600 15px var(--gh-serif)}
 .gh .gh-sub{font:400 12px var(--gh-sans);color:var(--gh-ink-soft);margin:-8px 0 12px}
@@ -188,7 +188,7 @@
 .gh .gh-guide-btn:hover{background:var(--gh-pill)}
 
 /* Guide page */
-.gh .gg{display:grid;grid-template-columns:230px minmax(0,1fr);gap:34px;max-width:1240px;margin:0 auto;padding:26px 44px 60px;align-items:start}
+.gh .gg{display:grid;grid-template-columns:230px minmax(0,1fr);gap:34px;width:100%;padding:26px 44px 60px;align-items:start}
 .gh .gg-toc{position:sticky;top:18px;display:flex;flex-direction:column;gap:2px;max-height:calc(100vh - 140px);overflow-y:auto}
 .gh .gg-toc-l{font:600 10px var(--gh-sans);letter-spacing:.09em;text-transform:uppercase;color:var(--gh-slate);margin:12px 0 5px}
 .gh .gg-toc-l:first-child{margin-top:0}
@@ -207,6 +207,8 @@
 .gh .gg-note h4{margin:0 0 5px;font:600 13.5px var(--gh-sans)}
 .gh .gg-note p{margin:0;color:var(--gh-ink-soft);font-size:13px;line-height:1.55}
 .gh .gg-list{display:flex;flex-direction:column;gap:10px}
+/* wide monitors: the guide uses the full width, two card columns, each still a readable line length */
+@media (min-width:1700px){.gh .gg-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
 .gh .gg-k{background:var(--gh-card);border:1px solid var(--gh-border);border-radius:10px;padding:14px 18px;scroll-margin-top:16px}
 .gh .gg-k.hit{border-color:var(--gh-plum);box-shadow:0 0 0 3px rgba(91,74,125,.16)}
 .gh .gg-k-h{display:flex;align-items:center;gap:9px;flex-wrap:wrap}

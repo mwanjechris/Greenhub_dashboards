@@ -297,13 +297,38 @@ export class GhChart extends Component {
     setup() {
         this.root = useRef("root");
         this.onResize = () => this.draw();
+        // Redraw when the card itself changes width (window resize, sidebar, a scrollbar
+        // appearing, the grid reflowing), so the SVG is always drawn at its real width.
+        this.drawnWidth = 0;
+        this.frame = null;
+        this.observer = window.ResizeObserver
+            ? new ResizeObserver(() => {
+                  const el = this.root.el;
+                  if (!el || el.clientWidth === this.drawnWidth || this.frame) {
+                      return;
+                  }
+                  this.frame = requestAnimationFrame(() => {
+                      this.frame = null;
+                      this.draw();
+                  });
+              })
+            : null;
         onMounted(() => {
             this.draw();
             window.addEventListener("resize", this.onResize);
+            if (this.observer) {
+                this.observer.observe(this.root.el);
+            }
         });
         onPatched(() => this.draw());
         onWillUnmount(() => {
             window.removeEventListener("resize", this.onResize);
+            if (this.observer) {
+                this.observer.disconnect();
+            }
+            if (this.frame) {
+                cancelAnimationFrame(this.frame);
+            }
             hideTip();
         });
     }
@@ -314,6 +339,7 @@ export class GhChart extends Component {
             return;
         }
         host.innerHTML = "";
+        this.drawnWidth = host.clientWidth;
         const style = getComputedStyle(host);
         const css = (v) => style.getPropertyValue(v).trim();
         const config = { ...this.props.config };
