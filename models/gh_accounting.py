@@ -21,6 +21,9 @@ VARIANT_XMLID = "greenhub_dashboards.gh_pl_ebitda_variant"
 PL_KEYS = ("REV", "COS", "GRP", "EXP", "INC", "EBITDA", "OIN", "OEXP", "NEP")
 
 
+LOAN_NAME = re.compile(r"loan|financ", re.I)
+
+
 class GhDashboardConfigAccounting(models.Model):
     _inherit = "gh.dashboard.config"
 
@@ -160,8 +163,9 @@ class GhDashboardConfigAccounting(models.Model):
         self.ebitda_addback_account_ids = [(6, 0, accounts.ids)]
 
     def _expand_loan_accounts(self):
-        """round2-collections (decision D14): add every liability account that sits in the same account group as a
-        loan account already picked (no group: the same first four code digits). Returns the accounts added.
+        """round2-collections (decision D14): add the liability accounts named as borrowing (loan, financing) that sit
+        in the same account group as a loan account already picked (no group: the same first four code digits).
+        Returns the accounts added.
         Nothing is hardcoded: the picked accounts decide which family is meant."""
         added = self.env["account.account"]
         for config in self:
@@ -174,8 +178,11 @@ class GhDashboardConfigAccounting(models.Model):
             groups = picked.with_company(config.company_id).mapped("group_id")
             prefixes = {(a.with_company(config.company_id).code or "")[:4]
                         for a in picked if not a.with_company(config.company_id).group_id and a.code}
+            # same family AND named as borrowing: the family alone also holds VAT, PAYE, NSSF and salaries
+            # (deploy to test 4 Dec 2026), which are liabilities but not lender loans
             new = candidates.filtered(
-                lambda a: (a.group_id and a.group_id in groups) or (not a.group_id and (a.code or "")[:4] in prefixes))
+                lambda a: ((a.group_id and a.group_id in groups) or (not a.group_id and (a.code or "")[:4] in prefixes))
+                and LOAN_NAME.search(a.name or ""))
             if new:
                 config.loan_account_ids = [(4, a.id) for a in new]
                 added |= new

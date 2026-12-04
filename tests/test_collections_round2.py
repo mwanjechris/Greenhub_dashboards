@@ -182,8 +182,10 @@ class TestCollectionsRound2(TransactionCase):
 
     def test_migration_completes_loan_accounts_and_default_scope(self):
         Account = self.env["account.account"]
-        picked = Account.create({"code": "994401", "name": "R2 lender A", "account_type": "liability_non_current"})
-        sibling = Account.create({"code": "994402", "name": "R2 lender B", "account_type": "liability_non_current"})
+        picked = Account.create({"code": "994401", "name": "R2 lender A loan", "account_type": "liability_non_current"})
+        sibling = Account.create({"code": "994402", "name": "R2 lender B Financing", "account_type": "liability_non_current"})
+        payroll = Account.create({"code": "994403", "name": "R2 PAYE PAYABLE", "account_type": "liability_current"})
+        fund = Account.create({"code": "994404", "name": "R2 Investment Fund Shares", "account_type": "liability_non_current"})
         other = Account.create({"code": "884401", "name": "R2 not a sibling", "account_type": "liability_non_current"})
         self.config.write({"loan_account_ids": [(6, 0, picked.ids)], "default_scope": "episode"})
         spec = importlib.util.spec_from_file_location("gh_post_collections", MIGRATION)
@@ -194,6 +196,8 @@ class TestCollectionsRound2(TransactionCase):
         self.assertEqual(self.config.default_scope, "payment_state")
         self.assertIn(sibling, self.config.loan_account_ids, "same group / code prefix as a picked loan account")
         self.assertNotIn(other, self.config.loan_account_ids)
+        self.assertNotIn(payroll, self.config.loan_account_ids, "same prefix but not borrowing (taxes, payroll)")
+        self.assertNotIn(fund, self.config.loan_account_ids, "same prefix but not named as a loan")
         self.assertEqual(self.env["gh.dashboard.config"]._fields["default_scope"].default(self.config), "payment_state")
 
     # ---------------------------------------------------------------- B1 / P3 / D4 / D5: shared defaults block

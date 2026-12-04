@@ -2,8 +2,9 @@
 
 * D4: "in default" = running/paused contracts whose payment status is Default. Existing settings move to
   default_scope = payment_state; balances on terminated defaulted contracts get their own line on the dashboards.
-* D14: lender loan accounts in settings are completed with every liability account of the same account group
-  (or, without a group, the same first four code digits) as the ones already picked. What is added is logged.
+* D14: lender loan accounts in settings are completed with the liability accounts named as borrowing (loan,
+  financing) in the same account group (or, without a group, the same first four code digits) as the ones already
+  picked. What is added is logged.
 """
 import logging
 
