@@ -597,6 +597,15 @@ class GhKpiServiceGuide(models.AbstractModel):
             _("Stored weekly snapshots."),
             "",
             _("Fleet, licence and accident panels exist only live, so they are hidden for a past date."), code="")
+        add("F:period", "controls", _("Period"),
+            _("The period every figure on the page is for."),
+            _("Week (Monday to Sunday), month, quarter, year or custom dates. The arrows step to the previous or "
+              "next period; the date box jumps to the period containing that date. Flows (collections, dues, "
+              "losses, new riders) are summed over the period. Status figures (active riders, arrears, risk) are "
+              "read at the period end, or today while the period is still running. For a past period with "
+              "nothing recorded the panel says so instead of showing today's figures."),
+            _("Posted and dated records for flows; stored weekly and month-end snapshots for status figures. "
+              "Snapshots are never deleted, so there is no limit on how far back you can go."), "", "", code="")
         add("F:data as of", "controls", _("Data as of"),
             _("The date of the last payment that reached Odoo."),
             _("The latest customer payment or app receipt. Days past due, PAR and licence expiry are counted to "

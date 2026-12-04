@@ -588,6 +588,82 @@ class GhKpiService(models.AbstractModel):
             "multi_contract_riders": sorted(r for r, n in Counter(s.rider_id.id for s in snaps if s.rider_id).items() if n > 1),
         }
 
+    # ------------------------------------------------------------------ periods (shared by all dashboards)
+    PERIOD_TYPES = ("week", "month", "quarter", "year", "custom")
+
+    def _resolve_period(self, period_type=False, ref_date=False, date_from=False, date_to=False):
+        """One period contract for every dashboard (client feedback 28 Nov / 1 Dec).
+
+        period_type: week | month | quarter | year | custom. ref_date: any day inside the wanted period
+        (default today). custom uses date_from/date_to. Weeks run Monday-Sunday, like the snapshots.
+        Returns dates and flags; `on` is the day point-in-time figures are read for (period end, or today
+        when the period is still running) and `historic` is True when the whole period is in the past.
+        No upper limit on how far back: snapshots are never deleted."""
+        today = self._today()
+        ptype = period_type if period_type in self.PERIOD_TYPES else "month"
+        ref = fields.Date.to_date(ref_date) if ref_date else today
+        if ref > today:
+            ref = today
+        if ptype == "custom" and date_from and date_to:
+            start, end = fields.Date.to_date(date_from), fields.Date.to_date(date_to)
+            if start > end:
+                start, end = end, start
+        elif ptype == "week":
+            start = ref - timedelta(days=ref.weekday())
+            end = start + timedelta(days=6)
+        elif ptype == "quarter":
+            start = ref.replace(month=3 * ((ref.month - 1) // 3) + 1, day=1)
+            end = start + relativedelta(months=3, days=-1)
+        elif ptype == "year":
+            start, end = ref.replace(month=1, day=1), ref.replace(month=12, day=31)
+        else:
+            ptype = "month" if ptype == "custom" else ptype
+            start = ref.replace(day=1)
+            end = start + relativedelta(months=1, days=-1)
+        on = min(end, today)
+        step = {"week": relativedelta(weeks=1), "month": relativedelta(months=1),
+                "quarter": relativedelta(months=3), "year": relativedelta(years=1)}.get(ptype)
+        if ptype == "week":
+            label = _("Week %(w)s · %(a)s – %(b)s", w=start.isocalendar()[1], a=start.strftime("%d %b"), b=end.strftime("%d %b %Y"))
+        elif ptype == "month":
+            label = start.strftime("%B %Y")
+        elif ptype == "quarter":
+            label = "Q%s %s" % ((start.month - 1) // 3 + 1, start.year)
+        elif ptype == "year":
+            label = str(start.year)
+        else:
+            label = "%s – %s" % (start.strftime("%d %b %Y"), end.strftime("%d %b %Y"))
+        ds = fields.Date.to_string
+        return {
+            "type": ptype, "from": ds(start), "to": ds(end), "on": ds(on), "today": ds(today),
+            "historic": end < today, "running": start <= today <= end, "future": start > today,
+            "elapsed_days": max(0, (on - start).days + 1), "days": (end - start).days + 1,
+            "label": label, "ref": ds(ref),
+            "prev_ref": ds(start - step) if step else False,
+            "next_ref": ds(start + step) if step and start + step <= today else False,
+            "_start": start, "_end": end, "_on": on,
+        }
+
+    @staticmethod
+    def _period_payload(period):
+        """The period dict without its private date objects (JSON-safe)."""
+        return {k: v for k, v in period.items() if not k.startswith("_")}
+
+    def _snapshot_end_in(self, period, period_type=None):
+        """Latest recorded snapshot end inside the period (week or month snapshots), or None.
+        Point-in-time figures of a past period are read from it; None means nothing was recorded."""
+        domain = [("company_id", "=", self.env.company.id), ("period_end", ">=", period["_start"]),
+                  ("period_end", "<=", period["_end"])]
+        if period_type:
+            domain.append(("period_type", "=", period_type))
+        snap = self.env["gh.contract.snapshot"].sudo().search(domain, order="period_end desc", limit=1)
+        return snap.period_end if snap else None
+
+    def _no_data(self, period, what=None):
+        """Panel payload for a period with nothing recorded: never fall back to today's figures."""
+        return {"ok": False, "error": "no_data",
+                "message": _("No data recorded for %(p)s%(w)s.", p=period["label"], w=(" (%s)" % what) if what else "")}
+
     def _as_of(self, as_of):
         today = self._today()
         if not as_of:

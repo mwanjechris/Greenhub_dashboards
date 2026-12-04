@@ -34,6 +34,7 @@
             "Greenhub_dashboards/static/src/components/gh_base.js",
             "Greenhub_dashboards/static/src/components/gh_chart.js",
             "Greenhub_dashboards/static/src/components/gh_chart.xml",
+            "Greenhub_dashboards/static/src/components/gh_period.xml",
             "Greenhub_dashboards/static/src/dashboards/riders_dashboard.js",
             "Greenhub_dashboards/static/src/dashboards/riders_dashboard.xml",
             "Greenhub_dashboards/static/src/dashboards/portfolio_dashboard.js",

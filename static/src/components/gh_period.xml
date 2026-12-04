@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <!-- Shared period control: Week / Month / Quarter / Year / Custom, with arrows and a date picker.
+         Needs d.period (gh.kpi.service._period_payload) and the GhDashboardBase period methods. -->
+    <t t-name="greenhub_dashboards.GhPeriodBar">
+        <div class="gh-f" data-gh-help="F:period">Period
+            <span class="gh-seg">
+                <button t-att-class="state.periodType === 'week' ? 'on' : ''" t-on-click="() => this.setPeriodType('week')">Week</button>
+                <button t-att-class="state.periodType === 'month' ? 'on' : ''" t-on-click="() => this.setPeriodType('month')">Month</button>
+                <button t-att-class="state.periodType === 'quarter' ? 'on' : ''" t-on-click="() => this.setPeriodType('quarter')">Quarter</button>
+                <button t-att-class="state.periodType === 'year' ? 'on' : ''" t-on-click="() => this.setPeriodType('year')">Year</button>
+                <button t-att-class="state.periodType === 'custom' ? 'on' : ''" t-on-click="() => this.setPeriodType('custom')">Custom</button>
+            </span>
+            <t t-if="state.periodType === 'custom'">
+                <input type="date" class="gh-input" t-att-value="state.dateFrom || ''" t-on-change="(ev) => this.pickPeriodRange('dateFrom', ev)"/>
+                <input type="date" class="gh-input" t-att-value="state.dateTo || ''" t-on-change="(ev) => this.pickPeriodRange('dateTo', ev)"/>
+            </t>
+            <t t-elif="d.period">
+                <span class="gh-seg">
+                    <button title="Previous period" t-on-click="() => this.stepPeriod(d.period.prev_ref)">‹</button>
+                    <button class="on" style="cursor:default" t-esc="d.period.label"/>
+                    <button title="Next period" t-att-disabled="!d.period.next_ref" t-on-click="() => this.stepPeriod(d.period.next_ref)">›</button>
+                </span>
+                <input type="date" class="gh-input" title="Jump to the period containing this date" t-att-max="d.period.today"
+                       t-att-value="d.period.ref" t-on-change="(ev) => this.pickPeriodRef(ev)"/>
+            </t>
+        </div>
+    </t>
+    <!-- One-line period statement for the header -->
+    <t t-name="greenhub_dashboards.GhPeriodLine">
+        <span class="gh-meta-t" t-if="d.period">
+            <t t-esc="d.period.label"/> ·
+            <t t-if="d.period.running">to date (<t t-esc="d.period.elapsed_days"/> of <t t-esc="d.period.days"/> days), status as of today</t>
+            <t t-else="">status as at <t t-esc="fmtDate(d.period.on)"/></t>
+        </span>
+    </t>
+    <!-- Hatched box for a panel whose period has nothing recorded. t-set="noDataKey" before calling. -->
+    <t t-name="greenhub_dashboards.GhNoData">
+        <div class="empty" t-if="noData(noDataKey)"><b>No data recorded for this period</b><t t-esc="noData(noDataKey)"/></div>
+    </t>
+</templates>

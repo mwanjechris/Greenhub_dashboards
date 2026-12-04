@@ -27,6 +27,7 @@ export class GhDashboardBase extends Component {
         this.state = useState(Object.assign({
             data: null, loading: true, loadError: null, productGroupId: false, grain: "week",
             showCodes: false, showChecks: false, hints: this.hintsPref(), fresh: null,
+            periodType: "month", refDate: false, dateFrom: false, dateTo: false,
         }, this.initialState()));
         onWillStart(() => Promise.all([this.load(), this.loadFreshness()]));
         this.setupHelp();
@@ -117,7 +118,48 @@ export class GhDashboardBase extends Component {
 
     panelError(key) {
         const p = this.d && this.d[key];
-        return p && p.ok === false && p.error !== "live_only" ? p.error : false;
+        return p && p.ok === false && !["live_only", "no_data"].includes(p.error) ? p.error : false;
+    }
+
+    /** Message when the selected period has nothing recorded for this panel (render GhNoData). */
+    noData(key) {
+        const p = this.d && this.d[key];
+        return p && p.ok === false && p.error === "no_data" ? p.message || "No data recorded for this period." : false;
+    }
+
+    // ---- shared period control (template greenhub_dashboards.GhPeriodBar)
+    /** Spread into params(): the period every dashboard method accepts. */
+    periodParams() {
+        return { period_type: this.state.periodType, ref_date: this.state.refDate || false,
+                 date_from: this.state.dateFrom || false, date_to: this.state.dateTo || false };
+    }
+
+    setPeriodType(type) {
+        this.state.periodType = type;
+        if (type !== "custom") {
+            this.load();
+        } else if (this.state.dateFrom && this.state.dateTo) {
+            this.load();
+        }
+    }
+
+    stepPeriod(ref) {
+        if (ref) {
+            this.state.refDate = ref;
+            this.load();
+        }
+    }
+
+    pickPeriodRef(ev) {
+        this.state.refDate = ev.target.value || false;
+        this.load();
+    }
+
+    pickPeriodRange(key, ev) {
+        this.state[key] = ev.target.value || false;
+        if (this.state.dateFrom && this.state.dateTo) {
+            this.load();
+        }
     }
 
     get checksFailed() {
