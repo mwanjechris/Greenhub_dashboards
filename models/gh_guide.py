@@ -593,6 +593,22 @@ class GhKpiServiceGuide(models.AbstractModel):
             _("A budget opens in Odoo; a line opens the entries behind its achieved amount; \"Report\" opens Odoo's "
               "budget analysis."), code="Odoo")
 
+        add("B_LINES", "budget", _("Budget lines: actual vs budget"),
+            _("Every budget line with its budget, actual and variance, for the period and the year to date."),
+            _("A budget line is one Odoo account in the Odoo budget picked in the Budget selector. Budget = that "
+              "budget's monthly amounts in the period. Actual = posted journal items on the account in the period. "
+              "Variance = actual − budget, and % = variance ÷ budget. For income a positive variance is favourable; "
+              "for costs a negative one is. Income and costs are both shown positive, as on the Profit and Loss. "
+              "\"+ unbudgeted\" adds accounts with postings but no budget. Full-year budget = all twelve months."),
+            _("Odoo report budgets (Accounting › Reporting › Profit and Loss › Budget) and posted journal items."),
+            _("Click an actual to open its journal items, a budget to open its monthly amounts."),
+            _("How to upload a budget: 1. Click \"Upload budget (Excel)\" (Dashboard Managers), choose the year, "
+              "2. Download template: it lists every profit-and-loss account (and the picked budget's amounts), "
+              "3. Fill one row per budget line with the twelve months, income and costs as positive numbers, "
+              "4. Upload as a new budget, or replace that year's lines in an existing one. Wrong account codes, "
+              "text in amount cells and duplicate rows are refused with the row numbers; nothing is saved until the "
+              "file is clean."), code="Odoo")
+
         # ---------------------------------------------------------- filters and controls
         add("F:as of", "controls", _("As of"),
             _("The date the status figures are for."),

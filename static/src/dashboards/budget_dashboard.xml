@@ -179,6 +179,54 @@
         </div>
       </div>
 
+      <div class="gh-panel scrollx" data-gh-help="B_LINES"><span class="kc">Odoo</span>
+        <t t-set="noDataKey" t-value="'budget_lines'"/><t t-call="greenhub_dashboards.GhNoData"/>
+        <div class="gh-panel-error" t-if="panelError('budget_lines')">Budget lines failed: <t t-esc="panelError('budget_lines')"/></div>
+        <t t-if="ok('budget_lines')"><t t-set="bl" t-value="d.budget_lines"/>
+        <div class="gh-ptitle"><h3 class="gh-h3">Budget lines: actual vs budget · <t t-esc="periodName"/></h3>
+          <span class="gh-rpts">
+            <input type="search" class="gh-input" style="color:var(--gh-ink);background:#fff;color-scheme:light" placeholder="Search code or name" t-on-input="(ev) => { this.state.lineSearch = ev.target.value; }"/>
+            <span class="gh-seg gh-seg-light">
+              <button t-att-class="!state.showUnbudgeted ? 'on' : ''" t-on-click="() => { this.state.showUnbudgeted = false; }">Budgeted lines</button>
+              <button t-att-class="state.showUnbudgeted ? 'on' : ''" t-on-click="() => { this.state.showUnbudgeted = true; }">+ unbudgeted (<t t-esc="bl.unbudgeted_count"/>)</button></span>
+            <span class="gh-rpt" t-if="d.is_manager" t-on-click="() => this.uploadBudget()">Upload budget (Excel) ↑</span>
+          </span></div>
+        <div class="gh-pcap"><t t-if="bl.budget">Budget: <b t-esc="bl.budget"/> · <t t-esc="bl.budgeted_count"/> budget lines</t><t t-else="">No budget picked: choose one in the Budget selector above, or upload one</t> · one line = one Odoo account · actual = posted journal items · income and costs both shown positive, as on the P&amp;L · click an actual for its journal items, a budget for its monthly amounts</div>
+        <div style="max-height:560px;overflow-y:auto">
+        <table class="t">
+          <thead><tr><th>Budget line</th><th class="r">Budget</th><th class="r">Actual</th><th class="r">Variance</th><th>Status</th>
+            <th class="r">YTD budget</th><th class="r">YTD actual</th><th class="r">YTD var.</th><th class="r">Full-year budget</th></tr></thead>
+          <tbody>
+            <t t-foreach="budgetLineGroups" t-as="grp" t-key="grp.key">
+              <tr class="total"><td colspan="9" t-esc="grp.label"/></tr>
+              <t t-foreach="grp.rows" t-as="r" t-key="r.account_id">
+                <tr>
+                  <td><span class="muted" t-esc="r.code"/> <t t-esc="r.name"/><span class="muted" t-if="!r.budgeted"> · not budgeted</span></td>
+                  <td class="r lnk" t-on-click="() => this.open('account.report.budget.item', r.budget_domain, 'Budget · ' + r.code + ' ' + r.name)" t-esc="r.budget !== null ? fmtInt(r.budget) : '—'"/>
+                  <td class="r lnk" t-on-click="() => this.open('account.move.line', r.actual_domain, r.code + ' ' + r.name)" t-esc="fmtInt(r.actual)"/>
+                  <td class="r"><t t-if="r.variance.abs !== null"><t t-esc="fmtInt(r.variance.abs)"/><span class="muted" t-if="r.variance.pct !== null"> · <t t-esc="r.variance.pct"/>%</span></t><t t-else="">—</t></td>
+                  <td><span t-att-class="'st ' + variancePill(r.variance, r.budget, r.actual).cls" t-esc="variancePill(r.variance, r.budget, r.actual).text"/></td>
+                  <td class="r" t-esc="r.ytd_budget !== null ? fmtInt(r.ytd_budget) : '—'"/>
+                  <td class="r lnk" t-on-click="() => this.open('account.move.line', r.ytd_domain, 'YTD · ' + r.code + ' ' + r.name)" t-esc="fmtInt(r.ytd_actual)"/>
+                  <td class="r"><t t-if="r.ytd_variance.abs !== null"><t t-esc="fmtInt(r.ytd_variance.abs)"/><span class="muted" t-if="r.ytd_variance.pct !== null"> · <t t-esc="r.ytd_variance.pct"/>%</span></t><t t-else="">—</t></td>
+                  <td class="r" t-esc="r.year_budget !== null ? fmtInt(r.year_budget) : '—'"/>
+                </tr>
+              </t>
+            </t>
+            <t t-foreach="[['income', 'Total income'], ['costs', 'Total costs']]" t-as="tk" t-key="tk[0]">
+              <t t-set="tt" t-value="bl.totals[tk[0]]"/>
+              <tr class="total" t-if="tt.count"><td t-esc="tk[1]"/><td class="r" t-esc="fmtInt(tt.budget)"/><td class="r" t-esc="fmtInt(tt.actual)"/>
+                <td class="r"><t t-esc="tt.variance.abs !== null ? fmtInt(tt.variance.abs) : '—'"/></td>
+                <td><span t-att-class="'st ' + variancePill(tt.variance, tt.budget, tt.actual).cls" t-esc="variancePill(tt.variance, tt.budget, tt.actual).text"/></td>
+                <td class="r" t-esc="fmtInt(tt.ytd_budget)"/><td class="r" t-esc="fmtInt(tt.ytd_actual)"/>
+                <td class="r"><t t-esc="tt.ytd_variance.abs !== null ? fmtInt(tt.ytd_variance.abs) : '—'"/></td><td class="r" t-esc="fmtInt(tt.year_budget)"/></tr>
+            </t>
+          </tbody>
+        </table>
+        </div>
+        </t>
+      </div>
+
       <div class="gh-panel scrollx" t-if="ok('analytic_budgets')" data-gh-help="B_AN"><span class="kc">Odoo</span>
         <div class="gh-ptitle"><h3 class="gh-h3">Analytic budgets (Odoo Budgets)</h3>
           <span style="font:400 12px var(--gh-sans);color:var(--gh-ink-soft)">Budgets overlapping the period · planned, achieved and theoretical exactly as Odoo computes them</span></div>

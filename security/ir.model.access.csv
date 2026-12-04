@@ -19,3 +19,4 @@ access_gh_kpi_target_user,gh.kpi.target user,model_gh_kpi_target,group_gh_dashbo
 access_gh_kpi_target_manager,gh.kpi.target manager,model_gh_kpi_target,group_gh_dashboard_manager,1,1,1,1
 access_gh_target_import_wizard_manager,gh.target.import.wizard manager,model_gh_target_import_wizard,group_gh_dashboard_manager,1,1,1,1
 access_gh_backfill_wizard_manager,gh.backfill.wizard manager,model_gh_backfill_wizard,group_gh_dashboard_manager,1,1,1,1
+access_gh_budget_import_wizard_manager,gh.budget.import.wizard manager,model_gh_budget_import_wizard,group_gh_dashboard_manager,1,1,1,1

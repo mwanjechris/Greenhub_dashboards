@@ -4,13 +4,13 @@
         web_icon="Greenhub_dashboards,static/description/icon.png"
         groups="group_gh_dashboard_user"/>
     <menuitem id="menu_gh_riders" name="Riders &amp; Customers" parent="menu_gh_dashboards_root"
-        action="action_gh_riders_dashboard" sequence="10"/>
+        action="action_gh_riders_dashboard" sequence="10" groups="group_gh_dash_riders"/>
     <menuitem id="menu_gh_portfolio" name="Portfolio &amp; Credit Risk" parent="menu_gh_dashboards_root"
-        action="action_gh_portfolio_dashboard" sequence="20"/>
+        action="action_gh_portfolio_dashboard" sequence="20" groups="group_gh_dash_portfolio"/>
     <menuitem id="menu_gh_collections" name="Collections &amp; Payments" parent="menu_gh_dashboards_root"
-        action="action_gh_collections_dashboard" sequence="30"/>
+        action="action_gh_collections_dashboard" sequence="30" groups="group_gh_dash_collections"/>
     <menuitem id="menu_gh_budget" name="Budget &amp; Performance" parent="menu_gh_dashboards_root"
-        action="action_gh_budget_dashboard" sequence="40"/>
+        action="action_gh_budget_dashboard" sequence="40" groups="group_gh_dash_budget"/>
     <menuitem id="menu_gh_guide" name="Guide" parent="menu_gh_dashboards_root"
         action="action_gh_guide" sequence="50"/>
     <menuitem id="menu_gh_config" name="Configuration" parent="menu_gh_dashboards_root"
@@ -29,6 +29,8 @@
         action="action_gh_kpi_target_version" sequence="40"/>
     <menuitem id="menu_gh_config_import" name="Import targets" parent="menu_gh_config"
         action="action_gh_target_import_wizard" sequence="41"/>
+    <menuitem id="menu_gh_config_budget_import" name="Upload budget (Excel)" parent="menu_gh_config"
+        action="action_gh_budget_import_wizard" sequence="42"/>
     <menuitem id="menu_gh_config_snapshots" name="KPI snapshots" parent="menu_gh_config"
         action="action_gh_kpi_snapshot" sequence="50"/>
     <menuitem id="menu_gh_config_backfill" name="History backfill" parent="menu_gh_config"

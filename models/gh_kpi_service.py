@@ -29,9 +29,20 @@ class GhKpiService(models.AbstractModel):
     _description = "Green Hub KPI service"
 
     # ------------------------------------------------------------------ helpers
-    def _check_access(self):
+    DASHBOARD_GROUPS = {
+        "riders": ("Greenhub_dashboards.group_gh_dash_riders", "Riders & Customers"),
+        "portfolio": ("Greenhub_dashboards.group_gh_dash_portfolio", "Portfolio & Credit Risk"),
+        "collections": ("Greenhub_dashboards.group_gh_dash_collections", "Collections & Payments"),
+        "budget": ("Greenhub_dashboards.group_gh_dash_budget", "Budget & Performance"),
+    }
+
+    def _check_access(self, dashboard=None):
+        """Dashboard User opens the app (guide, drills); each dashboard also needs its own group (decision D17)."""
         if not self.env.user.has_group("Greenhub_dashboards.group_gh_dashboard_user"):
             raise AccessError(_("You need the Green Hub Dashboard User group to open this dashboard."))
+        if dashboard and not self.env.user.has_group(self.DASHBOARD_GROUPS[dashboard][0]):
+            raise AccessError(_("You do not have access to the %s dashboard. Ask a Dashboard Manager to tick it on "
+                                "your user.", self.DASHBOARD_GROUPS[dashboard][1]))
 
     def _today(self):
         return fields.Date.context_today(self)

@@ -44,7 +44,7 @@ class GhKpiServiceBudget(models.AbstractModel):
 
     @api.model
     def get_budget_dashboard(self, version_id=None, period="ytd", through=False, budget_id=None, revenue_basis="odoo"):
-        self._check_access()
+        self._check_access("budget")
         on = self._today()
         config = self.env["gh.dashboard.config"]._get_config()
         Version = self.env["gh.kpi.target.version"].sudo()
@@ -274,7 +274,9 @@ class GhKpiServiceBudget(models.AbstractModel):
             "version": {"id": version.id, "name": version.name, "state": version.state, "kind": version.kind}
             if version else False,
             "period": {"key": period, "from": ds(start), "to": ds(end)},
-            "through_options": [ds(d.replace(day=1)) for d in month_ends(date(on.year, 1, 1), on)] + [ds(on.replace(day=1))],
+            # any month back to the year before the history start (client feedback: no 12-month limit)
+            "through_options": [ds(d.replace(day=1)) for d in month_ends(date(config.history_start.year - 1, 1, 1), on)]
+            + [ds(on.replace(day=1))],
             "revenue_basis": "excl_principal" if excl else "odoo",
             "principal_accounts": [f"{a.code} {a.name}" for a in config.principal_account_ids],
             "pl": self._panel(pl),
@@ -282,5 +284,6 @@ class GhKpiServiceBudget(models.AbstractModel):
             "operational": self._panel(operational),
             "outlook": self._panel(outlook),
             "analytic_budgets": self._panel(analytic_budgets),
+            "budget_lines": self._panel(self._budget_lines, budget, start, end),
             "is_manager": self.env.user.has_group("Greenhub_dashboards.group_gh_dashboard_manager"),
         }

@@ -336,7 +336,7 @@ class GhKpiServicePortfolio(models.AbstractModel):
         """Portfolio payload for the selected period (decision D18): status figures at the period end, read live
         while the period is running and from a recorded snapshot for a past period; a past period with nothing
         recorded says so instead of showing today's figures. `as_of` (old week picker) still works."""
-        self._check_access()
+        self._check_access("portfolio")
         if as_of and not period_type:
             period_type, ref_date = "week", as_of
         period = self._resolve_period(period_type, ref_date, date_from, date_to)

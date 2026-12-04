@@ -11,7 +11,8 @@ export class BudgetDashboard extends GhDashboardBase {
     heroHelp = "B05";
 
     initialState() {
-        return { versionId: false, budgetId: false, period: "ytd", through: false, revenueBasis: "odoo" };
+        return { versionId: false, budgetId: false, period: "ytd", through: false, revenueBasis: "odoo",
+                 lineSearch: "", showUnbudgeted: false };
     }
 
     params() {
@@ -102,6 +103,38 @@ export class BudgetDashboard extends GhDashboardBase {
         const o = this.d.outlook;
         const base = Math.max(Math.abs(o.approved_full_year || 0), Math.abs((o.actual_ytd || 0) + (o.forecast_rest || 0)), 1);
         return Math.max(0, Math.min(100, (100 * Math.abs(v || 0)) / base));
+    }
+
+    /** Budget-line table rows, filtered by the search box and the budgeted/unbudgeted switch, grouped by category. */
+    get budgetLineGroups() {
+        const q = (this.state.lineSearch || "").trim().toLowerCase();
+        const groups = [];
+        const byKey = {};
+        for (const r of this.d.budget_lines.rows) {
+            if (!this.state.showUnbudgeted && !r.budgeted) {
+                continue;
+            }
+            if (q && !(`${r.code} ${r.name}`.toLowerCase().includes(q))) {
+                continue;
+            }
+            const key = `${r.income ? 0 : 1}|${r.category}`;
+            if (!byKey[key]) {
+                byKey[key] = { key, label: r.category, rows: [] };
+                groups.push(byKey[key]);
+            }
+            byKey[key].rows.push(r);
+        }
+        return groups;
+    }
+
+    uploadBudget() {
+        const bl = this.d.budget_lines || {};
+        this.action.doAction("Greenhub_dashboards.action_gh_budget_import_wizard", {
+            additionalContext: { default_year: bl.year || new Date().getFullYear(),
+                                 default_budget_id: bl.budget_id || false,
+                                 default_mode: bl.budget_id ? "replace" : "new" },
+            onClose: () => this.load(),
+        });
     }
 
     openLine(line) {
