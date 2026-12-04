@@ -871,7 +871,7 @@ class GhKpiService(models.AbstractModel):
         Running period = live status today. Past period = status read from the latest snapshot inside it;
         nothing recorded = "no data" on those panels, never today's numbers. Flows (new customers, exits,
         accidents, incidents) are counted over the period's dates. The old ``as_of`` (a week end) still works."""
-        self._check_access()
+        self._check_access("riders")
         if as_of and not period_type:
             period_type, ref_date = "week", as_of
         period = self._resolve_period(period_type, ref_date, date_from, date_to)
