@@ -15,27 +15,20 @@
         <h1 class="gh-title">Collections &amp; Payments</h1>
         <div class="gh-meta">
           <span class="gh-pill"><span class="gh-dot"/>Live · successful mobile-money receipts</span>
-          <span class="gh-meta-t" t-if="ok('core')"><t t-esc="periodTitle"/> · cash collected, not accounting revenue</span>
+          <t t-call="greenhub_dashboards.GhPeriodLine"/>
+          <span class="gh-meta-t">cash collected, not accounting revenue · amounts in <t t-esc="d.currency"/></span>
         </div>
         <t t-call="greenhub_dashboards.GhFreshness"/>
       </div>
       <div class="gh-hr" t-if="ok('core')">
         <div class="gh-logo">GREENHUB<small>DRIVING PROGRESS</small></div>
-        <div class="gh-hero-l">Cash collected · <t t-if="c.period.key === 'this_month'">MTD</t><t t-else="">period</t></div>
+        <div class="gh-hero-l">Cash collected · <t t-esc="d.period.label"/><t t-if="d.period.running"> to date</t></div>
         <div class="gh-hero-n lnk" t-on-click="() => this.ok('core') and this.open('payment.log', d.core.domain, 'Receipts')"><t t-esc="d.currency"/> <t t-esc="heroParts.main"/><small t-esc="heroParts.suffix"/></div>
         <div class="gh-hero-c">All successful receipts across lease, rental, deposits, swaps, late fees and spare parts.</div>
       </div>
     </div>
     <div class="gh-filters">
-      <div class="gh-f">Period <span class="gh-seg">
-        <button t-att-class="state.period === 'this_month' ? 'on' : ''" t-on-click="() => this.set('period', 'this_month')">This month</button>
-        <button t-att-class="state.period === 'last_month' ? 'on' : ''" t-on-click="() => this.set('period', 'last_month')">Last month</button>
-        <button t-att-class="state.period === 'custom' ? 'on' : ''" t-on-click="() => { this.state.period = 'custom'; }">Custom</button></span>
-        <t t-if="state.period === 'custom'">
-          <input type="date" class="gh-input" t-att-value="state.dateFrom || ''" t-on-change="(ev) => this.onDate('dateFrom', ev)"/>
-          <input type="date" class="gh-input" t-att-value="state.dateTo || ''" t-on-change="(ev) => this.onDate('dateTo', ev)"/>
-        </t>
-      </div>
+      <t t-call="greenhub_dashboards.GhPeriodBar"/>
       <div class="gh-f">Trend <span class="gh-seg">
         <button t-att-class="state.grain === 'week' ? 'on' : ''" t-on-click="() => this.set('grain', 'week')">Week</button>
         <button t-att-class="state.grain === 'month' ? 'on' : ''" t-on-click="() => this.set('grain', 'month')">Month</button></span></div>
@@ -45,8 +38,9 @@
           <button t-att-class="state.productGroupId === g.id ? 'on' : ''" t-on-click="() => this.set('productGroupId', g.id)" t-esc="g.name"/>
         </t></span></div>
       <div class="gh-f" t-if="d.fx_currency">Currency <span class="gh-seg">
-        <button t-att-class="state.currency === 'company' ? 'on' : ''" t-on-click="() => this.set('currency', 'company')">UGX</button>
-        <button t-att-class="state.currency === 'usd' ? 'on' : ''" t-on-click="() => this.set('currency', 'usd')" t-esc="d.fx_currency"/></span></div>
+        <button t-att-class="state.currency === 'company' ? 'on' : ''" t-on-click="() => this.set('currency', 'company')" t-esc="d.fx.company"/>
+        <button t-att-class="state.currency === 'usd' ? 'on' : ''" t-on-click="() => this.set('currency', 'usd')" t-esc="d.fx_currency"/></span>
+        <t t-call="greenhub_dashboards.GhFxLine"/></div>
       <div class="gh-checks">
         <button t-on-click="() => { this.state.showChecks = !this.state.showChecks; }">
           <t t-if="checksFailed.length"><span class="bad">⚠</span> <t t-esc="c and c.unmapped_count"/> receipts unmapped</t>
@@ -65,98 +59,95 @@
       <div>
         <h2 class="gh-h2">Collections at a glance</h2>
         <div class="gh-score">
-          <div class="gh-cl" style="flex:3 1 0"><div class="gh-cl-l"><t t-if="c.period.key === 'this_month'">This month</t><t t-else="">Period</t></div>
+          <div class="gh-cl" style="flex:3 1 0"><div class="gh-cl-l"><t t-esc="d.period.label"/></div>
             <div class="gh-tiles" style="grid-template-columns:repeat(3,minmax(0,1fr))">
-              <button class="gh-tile" t-on-click="() => this.receipts(['lease'], 'Lease receipts')"><span class="kc">C01</span>
+              <button class="gh-tile" t-on-click="() => this.receipts(['lease'], 'Lease receipts (gross)')"><span class="kc">C01</span>
                 <div class="gh-tile-l">Lease collections</div>
                 <div class="gh-tile-n"><t t-esc="moneyParts(c.lease).main"/><small t-esc="moneyParts(c.lease).suffix"/></div>
-                <div class="gh-tile-q"><t t-if="c.late_fees_in_lease">incl. late fees <span class="lnk" t-on-click.stop="() => this.drill(c.late_drill.kind, c.late_drill.args)" t-esc="fmtMoney(c.late_fees)"/></t><t t-else="">excl. late fees <span class="lnk" t-on-click.stop="() => this.receipts(['late_fee'], 'Late fees')" t-esc="fmtMoney(c.late_fees)"/></t> · deposits <span class="lnk" t-on-click.stop="() => this.receipts(['deposit'], 'Deposits')" t-esc="fmtMoney(c.deposits)"/></div></button>
+                <div class="gh-tile-q">excl. late fees · receipts <span class="lnk" t-on-click.stop="() => this.receipts(['lease'], 'Lease receipts (gross)')" t-esc="fmtMoney(c.lease_gross)"/>
+                  <t t-if="c.late_in_lease"> − late fees inside <span class="lnk" t-on-click.stop="() => this.go(c.lease_late_drill)" t-esc="fmtMoney(c.late_in_lease)"/></t></div></button>
               <button class="gh-tile" t-on-click="() => this.open('payment.schedule', c.due_domain, 'Lease instalments due')"><span class="kc">C02</span>
                 <div class="gh-tile-l">Lease instalments due</div>
                 <div class="gh-tile-n"><t t-esc="moneyParts(c.lease_due).main"/><small t-esc="moneyParts(c.lease_due).suffix"/></div>
-                <div class="gh-tile-q">scheduled in the period</div></button>
-              <button class="gh-tile" t-on-click="() => this.receipts(['lease'], 'Lease receipts')"><span class="kc">C03</span>
+                <div class="gh-tile-q">scheduled <t t-esc="c.period.from === c.period.to ? 'on the day' : 'in the period'"/><t t-if="d.period.running"> to date</t></div></button>
+              <button class="gh-tile" t-on-click="() => this.receipts(['lease'], 'Lease receipts (gross)')"><span class="kc">C03</span>
                 <div class="gh-tile-l">Collection progress</div>
                 <div class="gh-tile-n"><t t-esc="c.progress ?? '—'"/><small>%</small></div>
-                <div class="gh-tile-q">cash ÷ due<t t-if="c.period.days"> · <t t-esc="proRataPct"/>% of month elapsed</t> · <span class="lnk" t-on-click.stop="() => this.drill('dues', {date_from: c.period.from, date_to: c.period.to, product_group_id: state.productGroupId || false, lease_only: true, state: 'paid', label: 'Instalments paid'})"><t t-esc="fmtPct(c.compliance)"/> of instalments paid</span></div></button>
+                <div class="gh-tile-q">lease collections ÷ due<t t-if="d.period.running"> · <t t-esc="proRataPct"/>% of period elapsed</t> · <span class="lnk" t-on-click.stop="() => this.drill('dues', {date_from: c.period.from, date_to: c.period.to, product_group_id: state.productGroupId || false, lease_only: true, state: 'paid', label: 'Instalments paid'})"><t t-esc="fmtPct(c.compliance)"/> of instalments paid</span></div></button>
             </div></div>
-          <div class="gh-cl" style="flex:2 1 0"><div class="gh-cl-l">Target</div>
+          <div class="gh-cl" style="flex:2 1 0"><div class="gh-cl-l">Target <t t-if="c.version">· <span class="lnk" t-on-click="() => this.openVersion()" t-esc="c.version"/></t>
+              <t t-if="d.is_manager"> · <span class="lnk" t-on-click="() => this.setTargets()">Set targets</span></t></div>
             <div class="gh-tiles" style="grid-template-columns:repeat(2,minmax(0,1fr))">
               <button class="gh-tile" t-on-click="() => this.targets(false, 'Collections targets')"><span class="kc">C06</span>
-                <div class="gh-tile-l">Collections vs target</div>
+                <div class="gh-tile-l">Against period target</div>
                 <div class="gh-tile-n"><t t-esc="c.vs_target ?? '—'"/><small t-if="c.vs_target !== null">%</small></div>
-                <div class="gh-tile-q"><t t-if="c.target_total !== null">of <t t-esc="d.currency"/> <t t-esc="fmtMoney(c.target_total)"/> target · <t t-esc="c.version"/></t><t t-else="">no approved target version</t></div></button>
-              <button class="gh-tile" t-on-click="() => this.open('payment.log', c.domain, 'Receipts')"><span class="kc">C07</span>
-                <div class="gh-tile-l">Variance to pro-rata target</div>
-                <div t-att-class="'gh-tile-n' + (c.variance !== null ? (c.variance >= 0 ? ' good' : ' crit') : '')"><t t-esc="c.variance !== null ? fmtMoney(c.variance) : '—'"/></div>
-                <div class="gh-tile-q" t-if="c.variance !== null"><span t-att-class="'st ' + (c.variance >= 0 ? 'fav' : 'unf')"><t t-if="c.variance >= 0">▲ Favourable</t><t t-else="">▼ Unfavourable</t></span> <t t-esc="fmtPct(c.variance_pct)"/></div></button>
+                <div class="gh-tile-q" t-if="c.target_total !== null">target <t t-esc="fmtMoney(c.target_total)"/> · variance
+                  <span t-att-class="'st ' + (c.variance >= 0 ? 'fav' : 'unf')"><t t-esc="variance(c.variance)"/> (<t t-esc="fmtPct(c.variance_pct)"/>)</span></div>
+                <div class="gh-tile-q" t-else="">no approved target version</div></button>
+              <button class="gh-tile" t-on-click="() => this.targets(false, 'Collections targets')"><span class="kc">C07</span>
+                <div class="gh-tile-l">Against pro-rata target</div>
+                <div t-att-class="'gh-tile-n' + (c.variance_pro !== null ? (c.variance_pro >= 0 ? ' good' : ' crit') : '')"><t t-esc="c.variance_pro !== null ? fmtMoney(c.variance_pro) : '—'"/></div>
+                <div class="gh-tile-q" t-if="c.variance_pro !== null">pro-rata target <t t-esc="fmtMoney(c.target_pro_rata)"/> ·
+                  <span t-att-class="'st ' + (c.variance_pro >= 0 ? 'fav' : 'unf')"><t t-if="c.variance_pro >= 0">▲ Favourable</t><t t-else="">▼ Unfavourable</t> <t t-esc="fmtPct(c.variance_pro_pct)"/></span></div></button>
             </div></div>
-          <div class="gh-cl" style="flex:2 1 0" t-if="ok('rates')"><div class="gh-cl-l">Rates · <t t-esc="d.rates.month"/></div>
-            <div class="gh-tiles" style="grid-template-columns:repeat(2,minmax(0,1fr))">
-              <button class="gh-tile" t-on-click="() => this.drill('month_contracts', {month_end: d.rates.to, product_group_id: state.productGroupId || false, label: 'Contracts in the rate · ' + d.rates.month})"><span class="kc">C08</span>
+          <div class="gh-cl" style="flex:2 1 0"><div class="gh-cl-l">Rates · <t t-esc="d.period.label"/></div>
+            <t t-set="noDataKey" t-value="'rates'"/><t t-call="greenhub_dashboards.GhNoData"/>
+            <div class="gh-tiles" style="grid-template-columns:repeat(2,minmax(0,1fr))" t-if="ok('rates')">
+              <button class="gh-tile" t-on-click="() => this.rate('contracts', 'Contracts in the rate · ' + d.rates.label)"><span class="kc">C08</span>
                 <div class="gh-tile-l">Active-contract rate</div>
                 <div class="gh-tile-n good"><t t-esc="d.rates.active_rate ?? '—'"/><small>%</small></div>
-                <div class="gh-tile-q"><span class="lnk" t-on-click.stop="() => this.drill('receipts', {date_from: d.rates.from, date_to: d.rates.to, product_group_id: state.productGroupId || false, instalment_only: true, label: 'Instalment receipts · ' + d.rates.month})">collected</span> ÷ <span class="lnk" t-on-click.stop="() => this.drill('dues', {date_from: d.rates.from, date_to: d.rates.to, product_group_id: state.productGroupId || false, active_only: true, label: 'Due · ' + d.rates.month})">due</span>, Running + Paused</div></button>
-              <button class="gh-tile" t-on-click="() => this.drill('month_contracts', {month_end: d.rates.to, product_group_id: state.productGroupId || false, label: 'Contracts in the rate · ' + d.rates.month})"><span class="kc">C09</span>
+                <div class="gh-tile-q"><span class="lnk" t-on-click.stop="() => this.rate('receipts', 'Instalment receipts · ' + d.rates.label)">collected</span> ÷ <span class="lnk" t-on-click.stop="() => this.rate('dues', 'Due · ' + d.rates.label)">due</span>, <t t-esc="d.rates.contracts"/> contracts<t t-if="d.rates.snapshot_end"> (snapshot <t t-esc="fmtDate(d.rates.snapshot_end)"/>)</t></div></button>
+              <button class="gh-tile" t-on-click="() => this.rate('contracts', 'Contracts in the rate · ' + d.rates.label)"><span class="kc">C09</span>
                 <div class="gh-tile-l">Entire-fleet rate</div>
-                <div class="gh-tile-n warn"><t t-esc="d.rates.fleet_rate ?? '—'"/><small>%</small></div>
-                <div class="gh-tile-q">incl. <span class="lnk" t-on-click.stop="() => this.drill('available_vehicles', {product_group_id: state.productGroupId || false, label: 'Available bikes'})"><t t-esc="d.rates.available"/> available bikes</span> at the standard instalment</div></button>
+                <div class="gh-tile-n warn"><t t-esc="d.rates.fleet_rate ?? '—'"/><small t-if="d.rates.fleet_rate !== null">%</small></div>
+                <div class="gh-tile-q" t-if="d.rates.fleet_source === 'live'">incl. <span class="lnk" t-on-click.stop="() => this.drill('available_vehicles', {product_group_id: state.productGroupId || false, label: 'Available bikes'})"><t t-esc="d.rates.available"/> available bikes</span> at the standard instalment</div>
+                <div class="gh-tile-q" t-elif="d.rates.fleet_source === 'snapshots'">from the stored week / month-end values in the period</div>
+                <div class="gh-tile-q" t-else="">past fleet rate needs a stored snapshot (all products)</div></button>
             </div></div>
         </div>
       </div>
 
-      <div class="gh-row" style="grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)">
-        <div class="gh-panel scrollx"><span class="kc">C04–C07</span>
-          <div class="gh-ptitle"><h3 class="gh-h3">Cash collected by category vs target</h3><span style="font:400 12px var(--gh-sans);color:var(--gh-ink-soft)">Targets maintained in Odoo (Budget &amp; targets)</span></div>
-          <div class="gh-pcap"><t t-esc="periodTitle"/> · bar = actual as % of the full-period target<t t-if="c.period.days"> · pro-rata <t t-esc="proRataPct"/>%</t></div>
-          <table class="t">
-            <thead><tr><th>Category</th><th class="r">Actual <t t-esc="d.currency"/></th><th class="r">Target</th><th class="r">Var. to pro-rata</th><th>Achieved</th></tr></thead>
-            <tbody>
-              <t t-foreach="c.categories" t-as="cat" t-key="cat.key">
-                <tr t-on-click="() => this.open('payment.log', cat.domain, cat.label)">
-                  <td><t t-esc="cat.label"/><t t-if="cat.key === 'other' and cat.actual"> ⚠</t></td><td class="r" t-esc="fmtInt(cat.actual)"/>
-                  <td t-att-class="'r' + (cat.target !== null ? ' lnk' : '')" t-on-click.stop="() => cat.target !== null and this.targets('category:' + cat.key, 'Target · ' + cat.label)" t-esc="cat.target !== null ? fmtInt(cat.target) : '—'"/>
-                  <td class="r"><t t-if="cat.variance !== null"><span t-att-class="'st ' + (cat.variance >= 0 ? 'fav' : 'unf')"><t t-esc="cat.variance >= 0 ? '▲' : '▼'"/> <t t-esc="fmtInt(Math.abs(cat.variance))"/></span></t><t t-else="">—</t></td>
-                  <td style="min-width:120px"><t t-if="cat.target"><span class="minibar" style="position:relative"><i t-att-style="'width:' + achievedWidth(cat) + '%'"/></span> <span class="muted" t-esc="fmtPct(cat.achieved)"/></t><span class="muted" t-else="">no target</span></td>
-                </tr>
-                <tr t-if="cat.of_which" t-on-click="() => this.drill(cat.of_which.drill.kind, cat.of_which.drill.args)" title="Part of the row above (the app labels these receipts LEASE); from Odoo's reconciliations with penalty invoices">
-                  <td class="muted" style="padding-left:22px">↳ <t t-esc="cat.of_which.label"/></td><td class="r lnk muted" t-esc="fmtInt(cat.of_which.amount)"/><td/><td/><td/>
-                </tr>
-              </t>
-              <tr class="total" t-on-click="() => this.open('payment.log', c.domain, 'Receipts')"><td>Total</td><td class="r lnk" t-on-click.stop="() => this.open('payment.log', c.domain, 'Receipts')" t-esc="fmtInt(c.total)"/><td t-att-class="'r' + (c.target_total !== null ? ' lnk' : '')" t-on-click.stop="() => c.target_total !== null and this.targets(false, 'Collections targets')" t-esc="c.target_total !== null ? fmtInt(c.target_total) : '—'"/>
-                <td class="r"><t t-if="c.variance !== null" t-esc="fmtInt(c.variance)"/></td><td><t t-if="c.vs_target !== null" t-esc="fmtPct(c.vs_target)"/></td></tr>
-            </tbody>
-          </table>
-        </div>
-        <div class="gh-mcard" t-if="ok('financing')"><span class="kc">C15 · C16</span>
-          <div class="gh-mhead slate">Collections vs lender repayments · last month</div>
-          <div class="gh-mbody">
-            <div class="wf"><div class="wf-l"><span>Instalment cash collected</span><span class="lnk" t-on-click="() => this.drill('receipts', {date_from: d.financing.from, date_to: d.financing.to, instalment_only: true, label: 'Instalment receipts, last month'})" t-esc="fmtMoney(d.financing.instalment_cash)"/></div><div class="wf-b"><i style="width:100%;background:var(--gh-green)"/></div></div>
-            <t t-if="!d.financing.has_data">
-              <div class="empty"><b>Pick the lender loan accounts</b>Settings › Ledgers: the loan liability accounts (e.g. Nexus Green UGX Loan) and the interest accounts. Repayments are read from posted journal items.</div>
+      <div class="gh-panel scrollx"><span class="kc">C04–C07</span>
+        <div class="gh-ptitle"><h3 class="gh-h3">Cash collected by category vs target</h3>
+          <span class="gh-rpts" t-if="d.is_manager"><span class="gh-rpt" t-on-click="() => this.setTargets()">Set targets</span><span class="gh-rpt" t-on-click="() => this.importTargets()">Import .xlsx</span></span></div>
+        <div class="gh-pcap"><t t-esc="periodTitle"/> · period target = monthly targets spread by day over the period · pro-rata target = the part up to <t t-esc="fmtDate(c.period.to)"/> · late fees inside lease and rental receipts are moved to the Late fees row</div>
+        <table class="t">
+          <thead><tr><th>Category</th><th class="r">Actual</th><th class="r">Period target</th><th class="r">Var.</th><th class="r">Var. %</th><th class="r">Pro-rata target</th><th class="r">Var.</th><th class="r">Var. %</th><th>Achieved</th></tr></thead>
+          <tbody>
+            <t t-foreach="c.categories" t-as="cat" t-key="cat.key">
+              <tr t-on-click="() => this.open('payment.log', cat.domain, cat.label)">
+                <td><t t-esc="cat.label"/><t t-if="cat.key === 'other' and cat.actual"> ⚠</t></td><td class="r" t-esc="fmtInt(cat.actual)"/>
+                <td t-att-class="'r' + (cat.target !== null ? ' lnk' : '')" t-on-click.stop="() => cat.target !== null and this.targets('category:' + cat.key, 'Target · ' + cat.label)" t-esc="cat.target !== null ? fmtInt(cat.target) : '—'"/>
+                <td class="r"><span t-if="cat.var_target !== null" t-att-class="'st ' + (cat.var_target >= 0 ? 'fav' : 'unf')" t-esc="variance(cat.var_target)"/><t t-else="">—</t></td>
+                <td class="r" t-esc="fmtPct(cat.var_target_pct)"/>
+                <td class="r" t-esc="cat.pro_rata !== null ? fmtInt(cat.pro_rata) : '—'"/>
+                <td class="r"><span t-if="cat.var_pro !== null" t-att-class="'st ' + (cat.var_pro >= 0 ? 'fav' : 'unf')" t-esc="variance(cat.var_pro)"/><t t-else="">—</t></td>
+                <td class="r" t-esc="fmtPct(cat.var_pro_pct)"/>
+                <td style="min-width:110px"><t t-if="cat.target"><span class="minibar" style="position:relative"><i t-att-style="'width:' + achievedWidth(cat) + '%'"/></span> <span class="muted" t-esc="fmtPct(cat.achieved)"/></t><span class="muted" t-else="">no target</span></td>
+              </tr>
+              <tr t-if="cat.gross !== null and cat.of_which" t-on-click="() => this.open('payment.log', cat.domain, cat.label + ' receipts (gross)')">
+                <td class="muted" style="padding-left:22px">↳ <t t-esc="cat.label"/> receipts (gross)</td><td class="r lnk muted" t-esc="fmtInt(cat.gross)"/><td colspan="7"/>
+              </tr>
+              <tr t-if="cat.of_which" t-on-click="() => this.go(cat.of_which.drill)" title="From Odoo's reconciliations of penalty (late-fee) invoices with the receipts' payments">
+                <td class="muted" style="padding-left:22px">↳ <t t-esc="cat.of_which.label"/></td><td class="r lnk muted"><t t-if="cat.of_which.minus">− </t><t t-esc="fmtInt(cat.of_which.amount)"/></td><td colspan="7"/>
+              </tr>
             </t>
-            <t t-else="">
-              <t t-foreach="d.financing.by_lender" t-as="l" t-key="l.account_id">
-                <div class="wf"><div class="wf-l"><span>Principal repaid · <t t-esc="l.lender"/></span><span class="lnk" t-on-click="() => this.drill('ledger', {account_ids: [l.account_id], date_from: d.financing.from, date_to: d.financing.to, side: 'debit', label: l.lender})" t-esc="fmtMoney(l.paid)"/></div>
-                  <div class="wf-b"><i t-att-style="'width:' + Math.min(100, 100 * l.paid / Math.max(d.financing.instalment_cash, 1)) + '%;background:var(--gh-red)'"/></div></div>
-              </t>
-              <div class="wf"><div class="wf-l"><span>Interest &amp; fees</span><span class="lnk" t-on-click="() => this.drill('ledger', {account_ids: d.financing.interest_account_ids, date_from: d.financing.from, date_to: d.financing.to, side: 'debit', label: 'Lender interest and fees'})" t-esc="fmtMoney(d.financing.interest)"/></div>
-                <div class="wf-b"><i t-att-style="'width:' + Math.min(100, 100 * d.financing.interest / Math.max(d.financing.instalment_cash, 1)) + '%;background:var(--gh-amber)'"/></div></div>
-            </t>
-            <div class="gh-fill"/>
-            <div class="tot"><div><div class="tot-l">Debt-service collection coverage</div><div class="tot-c">Instalment cash ÷ repayments posted in Odoo. Cash ratio, not a formal DSCR
-              <span class="gh-rpt" style="padding:0 6px;margin-left:4px" t-on-click="() => this.report('gl', d.financing.from, d.financing.to)">General Ledger ↗</span></div></div>
-              <div class="tot-n" t-att-style="d.financing.coverage ? '' : 'color:var(--gh-ink-soft)'"><t t-esc="d.financing.coverage ?? '—'"/>×</div></div>
-          </div>
-        </div>
+            <tr class="total" t-on-click="() => this.open('payment.log', c.domain, 'Receipts')"><td>Total</td><td class="r lnk" t-esc="fmtInt(c.total)"/>
+              <td t-att-class="'r' + (c.target_total !== null ? ' lnk' : '')" t-on-click.stop="() => c.target_total !== null and this.targets(false, 'Collections targets')" t-esc="c.target_total !== null ? fmtInt(c.target_total) : '—'"/>
+              <td class="r" t-esc="variance(c.variance)"/><td class="r" t-esc="fmtPct(c.variance_pct)"/>
+              <td class="r" t-esc="c.target_pro_rata !== null ? fmtInt(c.target_pro_rata) : '—'"/>
+              <td class="r" t-esc="variance(c.variance_pro)"/><td class="r" t-esc="fmtPct(c.variance_pro_pct)"/>
+              <td><t t-if="c.vs_target !== null" t-esc="fmtPct(c.vs_target)"/></td></tr>
+          </tbody>
+        </table>
       </div>
 
       <div class="gh-panel" t-if="ok('logs_vs_payments')" data-gh-help="LOGS"><span class="kc">Odoo</span>
         <t t-set="lp" t-value="d.logs_vs_payments"/>
         <div class="gh-ptitle"><h3 class="gh-h3">GreenHub payment logs vs Odoo payments</h3>
-          <span class="gh-rpts"><span style="font:400 12px var(--gh-sans);color:var(--gh-ink-soft)"><t t-esc="periodTitle"/> · same dates, company currency</span>
+          <span class="gh-rpts"><span style="font:400 12px var(--gh-sans);color:var(--gh-ink-soft)"><t t-esc="periodTitle"/> · same dates, gross amounts</span>
             <span class="gh-rpt" t-on-click="() => this.drill('payments', {date_from: lp.from, date_to: lp.to})">Customer payments ↗</span></span></div>
-        <div class="gh-pcap">Logs are the GreenHub app's successful inbound transactions (what the tiles above count). Odoo payments are the posted customer payments in Accounting. Matched = same payment reference (or the log points at the payment)</div>
+        <div class="gh-pcap">Logs are the GreenHub app's successful inbound transactions (what the tiles above count). Odoo payments are the posted customer payments in Accounting, at the amount the rider paid (gross). Matched = same payment reference (or the log points at the payment)</div>
         <table class="t">
           <thead><tr><th/><th class="r">GreenHub logs</th><th class="r">Amount</th><th class="r">Odoo payments</th><th class="r">Amount</th></tr></thead>
           <tbody>
@@ -175,27 +166,68 @@
               <td class="r lnk" t-on-click="() => this.drill('logs_unmatched', {date_from: lp.from, date_to: lp.to})" t-esc="fmtInt(lp.logs_only.amount)"/>
               <td class="r lnk" t-on-click="() => this.drill('payments', {date_from: lp.from, date_to: lp.to, matched: false, label: 'Odoo payments without a GreenHub log'})" t-esc="lp.payments_only.count"/>
               <td class="r lnk" t-on-click="() => this.drill('payments', {date_from: lp.from, date_to: lp.to, matched: false, label: 'Odoo payments without a GreenHub log'})" t-esc="fmtInt(lp.payments_only.amount)"/></tr>
-            <tr class="total"><td>Difference (logs − Odoo)</td><td/><td class="r" colspan="3"><span t-att-class="'st ' + (Math.abs(lp.difference) &lt; 1 ? 'fav' : 'wrn')"><t t-if="Math.abs(lp.difference) &lt; 1">✓ </t><t t-esc="fmtInt(lp.difference)"/></span></td></tr>
+            <tr class="total"><td>Difference (logs − Odoo, gross)</td><td/><td class="r" colspan="3"><span t-att-class="'st ' + (Math.abs(lp.difference) &lt; 1 ? 'fav' : 'wrn')"><t t-if="Math.abs(lp.difference) &lt; 1">✓ </t><t t-esc="fmtInt(lp.difference)"/></span></td></tr>
+            <tr title="Odoo books each mobile-money payment net to the bank and the charge to an expense: gross − net"><td>MTN / mobile-money charges booked in Odoo</td><td/><td/>
+              <td class="r lnk" t-on-click="() => this.drill('charges', {date_from: lp.from, date_to: lp.to})" t-esc="lp.charges.count"/>
+              <td class="r lnk" t-on-click="() => this.drill('charges', {date_from: lp.from, date_to: lp.to})" t-esc="fmtInt(lp.charges.amount)"/></tr>
           </tbody>
         </table>
+      </div>
+
+      <div class="gh-panel" t-if="ok('financing')" data-gh-help="C15"><span class="kc">C15 · C16</span>
+        <t t-set="fin" t-value="d.financing"/>
+        <div class="gh-ptitle"><h3 class="gh-h3">Collections vs lender repayments</h3>
+          <span class="gh-rpts"><span class="gh-rpt" t-on-click="() => this.report('gl', fin.months_from, fin.months_to)">General Ledger ↗</span></span></div>
+        <div class="gh-pcap">Principal repaid = debits posted on the loan accounts in Odoo (Settings › Ledgers) · 12 months ending <t t-esc="fin.months[fin.months.length - 1].label"/></div>
+        <div class="empty" t-if="!fin.has_data"><b>Pick the lender loan accounts</b>Settings › Ledgers: the loan liability accounts and the interest accounts. Repayments are read from posted journal items.</div>
+        <t t-else="">
+          <div style="display:flex;gap:28px;flex-wrap:wrap;margin-bottom:10px">
+            <div><div class="gh-tile-l" style="min-height:0">Instalment cash · <t t-esc="d.period.label"/></div><div class="gh-tile-n lnk" style="font-size:22px" t-on-click="() => this.drill('receipts', {date_from: fin.from, date_to: fin.to, instalment_only: true, label: 'Instalment receipts'})" t-esc="fmtMoney(fin.instalment_cash)"/></div>
+            <div><div class="gh-tile-l" style="min-height:0">Principal repaid · <t t-esc="d.period.label"/></div><div class="gh-tile-n lnk" style="font-size:22px" t-on-click="() => this.drill('ledger', {account_ids: fin.loan_account_ids, date_from: fin.from, date_to: fin.to, side: 'debit', label: 'Principal repaid'})" t-esc="fmtMoney(fin.principal)"/></div>
+            <div><div class="gh-tile-l" style="min-height:0">Interest &amp; fees</div>
+              <div t-if="fin.interest_set" class="gh-tile-n lnk" style="font-size:22px" t-on-click="() => this.drill('ledger', {account_ids: fin.interest_account_ids, date_from: fin.from, date_to: fin.to, side: 'debit', label: 'Lender interest and fees'})" t-esc="fmtMoney(fin.interest)"/>
+              <div t-else="" class="muted" style="font-size:12px;max-width:220px">No lender interest account is set in Settings</div></div>
+            <div><div class="gh-tile-l" style="min-height:0">Debt-service cash coverage</div><div class="gh-tile-n" style="font-size:22px"><t t-esc="fin.coverage ?? '—'"/>×</div></div>
+          </div>
+          <div class="scrollx">
+          <table class="t">
+            <thead><tr><th>Lender account</th><t t-foreach="fin.months" t-as="m" t-key="m.from"><th class="r" t-esc="m.label.slice(0, 3)"/></t><th class="r">12 months</th></tr></thead>
+            <tbody>
+              <t t-foreach="fin.by_lender" t-as="l" t-key="l.account_id">
+                <tr><td t-esc="l.lender"/>
+                  <t t-foreach="l.cells" t-as="cell" t-key="cell_index">
+                    <td class="r lnk" t-on-click="() => this.lenderCell([l.account_id], fin.months[cell_index], l.lender)"><t t-esc="cell.amount ? fmtMoney(cell.amount) : '·'"/>
+                      <div class="muted" style="font-size:10.5px" t-if="cell.in_currency"><t t-esc="l.foreign_code"/> <t t-esc="fmtInt(cell.in_currency)"/></div></td>
+                  </t>
+                  <td class="r lnk" t-on-click="() => this.drill('ledger', {account_ids: [l.account_id], date_from: fin.months_from, date_to: fin.months_to, side: 'debit', label: l.lender})"><b t-esc="fmtMoney(l.total)"/>
+                    <div class="muted" style="font-size:10.5px" t-if="l.total_in_currency"><t t-esc="l.foreign_code"/> <t t-esc="fmtInt(l.total_in_currency)"/></div></td></tr>
+              </t>
+              <tr class="total"><td>Total principal repaid</td>
+                <t t-foreach="fin.month_totals" t-as="mt" t-key="mt_index"><td class="r lnk" t-on-click="() => this.lenderCell(fin.loan_account_ids, fin.months[mt_index], 'Principal repaid')" t-esc="mt.amount ? fmtMoney(mt.amount) : '·'"/></t>
+                <td class="r lnk" t-on-click="() => this.drill('ledger', {account_ids: fin.loan_account_ids, date_from: fin.months_from, date_to: fin.months_to, side: 'debit', label: 'Principal repaid, 12 months'})" t-esc="fmtMoney(fin.total_12m)"/></tr>
+            </tbody>
+          </table>
+          </div>
+        </t>
       </div>
       </t>
 
       <div class="gh-row" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
         <div class="gh-panel"><span class="kc">C10</span>
-          <h3 class="gh-h3">Collection rates over time</h3>
-          <div class="gh-pcap">Collected ÷ scheduled dues per period · no 100% cap</div>
-          <t t-if="ok('rate_trend') and d.rate_trend.periods.length >= 2">
-            <div class="lg"><span><i class="ln" style="border-color:var(--s-zembo)"/>Active contracts</span><span><i class="ln" style="border-color:var(--s-niu)"/>Entire fleet</span></div>
+          <div class="gh-ptitle"><h3 class="gh-h3">Collection rates over time</h3>
+            <span class="gh-seg gh-seg-light"><button t-att-class="state.rateView === 'active' ? 'on' : ''" t-on-click="() => { this.state.rateView = 'active'; }">Active contracts</button><button t-att-class="state.rateView === 'fleet' ? 'on' : ''" t-on-click="() => { this.state.rateView = 'fleet'; }">Entire fleet</button></span></div>
+          <div class="gh-pcap"><t t-if="state.rateView === 'active'">Active-contract rate per product group</t><t t-else="">Active-contract and entire-fleet rate, all products (idle bikes are not stored per product)</t> · collected ÷ due per <t t-esc="state.grain"/> · no 100% cap</div>
+          <t t-if="ok('rate_trend') and rateHasData">
+            <div class="lg"><t t-foreach="rateLegend" t-as="lg" t-key="lg_index"><span><i class="ln" t-att-style="'border-color:' + lg.color"/><t t-esc="lg.name"/></span></t></div>
             <GhChart kind="'line'" config="rateChart"/>
           </t>
           <div class="empty" t-else=""><b>Awaiting history</b>Run the history backfill.</div>
         </div>
         <div class="gh-panel"><span class="kc">C11</span>
           <h3 class="gh-h3">Monthly collections vs amount due</h3>
-          <div class="gh-pcap">Instalment receipts (bar) against scheduled dues (tick) · label = %</div>
+          <div class="gh-pcap">Instalment receipts by product group (stacked bars) against scheduled dues (tick) · label = collected ÷ due</div>
           <t t-if="ok('monthly')">
-            <div class="lg"><span><i class="sw" style="background:var(--gh-slate)"/>Collected</span><span><i class="ln" style="border-color:var(--gh-ink)"/>Due</span></div>
+            <div class="lg"><t t-foreach="dueGroups" t-as="gid" t-key="gid_index"><span><i class="sw" t-att-style="'background:var(' + groupSlot(gid) + ')'"/><t t-esc="groupName(gid)"/></span></t><span><i class="ln" style="border-color:var(--gh-ink)"/>Due</span></div>
             <GhChart kind="'bar'" config="dueChart"/>
           </t>
         </div>
@@ -203,7 +235,7 @@
       <div class="gh-row" style="grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)">
         <div class="gh-panel" t-if="ok('by_model')"><span class="kc">C12 · C13</span>
           <h3 class="gh-h3">Collections by bike model</h3>
-          <div class="gh-pcap"><t t-esc="d.by_model.month"/> · performance = collected ÷ due for that product group</div>
+          <div class="gh-pcap"><t t-esc="periodTitle"/> · performance = collected ÷ due for that product group</div>
           <table class="t">
             <thead><tr><th>Product group</th><th class="r">Collected</th><th class="r">Share</th><th class="r">Due</th><th class="r">Performance</th></tr></thead>
             <tbody>
@@ -219,23 +251,26 @@
         </div>
         <div class="gh-panel" t-if="ok('forecast')"><span class="kc">C17</span>
           <h3 class="gh-h3">Cash collection forecast</h3>
-          <div class="gh-pcap">Next <t t-esc="d.forecast.weeks.length"/> weeks from active contracts. Risk-adjusted applies trailing <t t-esc="d.forecast.window"/>-week rates by risk category</div>
+          <div class="gh-pcap">Next <t t-esc="d.forecast.weeks.length"/> weeks from today, active contracts. Risk-adjusted applies trailing <t t-esc="d.forecast.window"/>-week rates by risk category</div>
           <div class="lg"><span><i class="sw" style="background:var(--s-zembo)"/>Contractual</span><span><i class="sw" style="background:var(--s-niu)"/>Risk-adjusted</span></div>
           <GhChart kind="'bar'" config="forecastChart"/>
           <div class="gh-assume" t-if="!d.forecast.rates_complete">Some risk categories have no trailing history yet; their dues are counted at 100%.</div>
         </div>
       </div>
 
-      <div class="gh-panel" t-if="ok('defaults')" data-gh-help="C14" style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap">
-        <div><span class="kc">C14</span><h3 class="gh-h3">Defaults &amp; losses</h3><div class="gh-pcap" style="margin:4px 0 0">Same component and numbers as on Portfolio &amp; Credit Risk</div></div>
-        <div style="display:flex;gap:28px;flex-wrap:wrap">
-          <div><div class="gh-tile-l" style="min-height:0">Default rate</div><div class="gh-tile-n crit lnk" style="font-size:24px" t-on-click="() => this.open('rider.contract', d.defaults.rate.domain, 'In default')" t-esc="fmtPct(d.defaults.rate.value)"/></div>
-          <div><div class="gh-tile-l" style="min-height:0">Arrears in default</div><div class="gh-tile-n lnk" style="font-size:24px" t-on-click="() => this.open('rider.contract', d.defaults.rate.domain, 'In default')" t-esc="fmtInt(d.defaults.arrears_in_default)"/></div>
-          <div><div class="gh-tile-l" style="min-height:0">Losses YTD <span class="gh-rpt" style="padding:0 6px" t-on-click="() => this.report('gl', d.defaults.ytd_from, d.defaults.ytd_to)">GL ↗</span></div><div class="gh-tile-n lnk" style="font-size:24px" t-on-click="() => this.lossItems(d.defaults.ytd_from, d.defaults.ytd_to, 'Default losses YTD')" t-esc="d.defaults.losses_ytd !== null ? fmtMoney(d.defaults.losses_ytd) : '—'"/></div>
-          <div><div class="gh-tile-l" style="min-height:0">Loss / revenue (last month)</div><div class="gh-tile-n lnk" style="font-size:24px" t-on-click="() => this.report('pl', d.financing.from, d.financing.to)" title="Odoo Profit and Loss, last month"
-               t-esc="d.defaults.monthly.length &gt; 1 and d.defaults.monthly[d.defaults.monthly.length - 2].loss_pct !== null ? fmtPct(d.defaults.monthly[d.defaults.monthly.length - 2].loss_pct) : '—'"/></div>
+      <div>
+        <div class="gh-sechead"><h2 class="gh-h2">Defaults &amp; losses</h2><span style="font:400 12px var(--gh-sans);color:var(--gh-ink-soft)">Same block and numbers as on Portfolio &amp; Credit Risk</span></div>
+        <div class="gh-panel" t-if="ok('defaults')" data-gh-help="C14" style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap">
+          <div><span class="kc">C14</span><h3 class="gh-h3">Summary</h3><div class="gh-pcap" style="margin:4px 0 0"><t t-esc="d.period.label"/></div></div>
+          <div style="display:flex;gap:28px;flex-wrap:wrap">
+            <div><div class="gh-tile-l" style="min-height:0">Default rate</div><div class="gh-tile-n crit lnk" style="font-size:24px" t-on-click="() => this.open('rider.contract', d.defaults.rate.domain, 'In default')" t-esc="d.defaults.status_no_data ? '—' : fmtPct(d.defaults.rate.value)"/></div>
+            <div><div class="gh-tile-l" style="min-height:0">Arrears in default</div><div class="gh-tile-n lnk" style="font-size:24px" t-on-click="() => this.open('rider.contract', d.defaults.rate.domain, 'In default')" t-esc="d.defaults.status_no_data ? '—' : fmtInt(d.defaults.arrears_in_default)"/></div>
+            <div><div class="gh-tile-l" style="min-height:0">Losses in period</div><div class="gh-tile-n lnk" style="font-size:24px" t-on-click="() => this.dbLossItems(d.defaults.period.from, d.defaults.period.to, 'Default losses · ' + d.period.label)" t-esc="d.defaults.period.loss !== null ? fmtMoney(d.defaults.period.loss) : '—'"/></div>
+            <div><div class="gh-tile-l" style="min-height:0">Losses YTD</div><div class="gh-tile-n lnk" style="font-size:24px" t-on-click="() => this.dbLossItems(d.defaults.ytd_from, d.defaults.ytd_to, 'Default losses YTD')" t-esc="d.defaults.losses_ytd !== null ? fmtMoney(d.defaults.losses_ytd) : '—'"/></div>
+          </div>
+          <a href="#" style="font:500 12px var(--gh-sans);color:var(--gh-blue-step)" t-on-click.prevent="() => this.goPortfolio()">Open in Portfolio →</a>
         </div>
-        <a href="#" style="font:500 12px var(--gh-sans);color:var(--gh-blue-step)" t-on-click.prevent="goPortfolio">Open in Portfolio →</a>
+        <t t-call="greenhub_dashboards.GhDefaultsBlock"/>
       </div>
     </div>
   </div>

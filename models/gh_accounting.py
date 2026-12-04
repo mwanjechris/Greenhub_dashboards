@@ -159,6 +159,28 @@ class GhDashboardConfigAccounting(models.Model):
             "|", "|", ("name", "ilike", "depreciat"), ("name", "ilike", "amorti"), ("name", "ilike", "amortiz")])
         self.ebitda_addback_account_ids = [(6, 0, accounts.ids)]
 
+    def _expand_loan_accounts(self):
+        """round2-collections (decision D14): add every liability account that sits in the same account group as a
+        loan account already picked (no group: the same first four code digits). Returns the accounts added.
+        Nothing is hardcoded: the picked accounts decide which family is meant."""
+        added = self.env["account.account"]
+        for config in self:
+            picked = config.loan_account_ids
+            if not picked:
+                continue
+            Account = self.env["account.account"].with_company(config.company_id)
+            candidates = Account.search([("company_ids", "in", config.company_id.ids),
+                                         ("account_type", "like", "liability"), ("id", "not in", picked.ids)])
+            groups = picked.with_company(config.company_id).mapped("group_id")
+            prefixes = {(a.with_company(config.company_id).code or "")[:4]
+                        for a in picked if not a.with_company(config.company_id).group_id and a.code}
+            new = candidates.filtered(
+                lambda a: (a.group_id and a.group_id in groups) or (not a.group_id and (a.code or "")[:4] in prefixes))
+            if new:
+                config.loan_account_ids = [(4, a.id) for a in new]
+                added |= new
+        return added
+
     def action_suggest_ledgers(self):
         self.ensure_one()
         Account = self.env["account.account"]

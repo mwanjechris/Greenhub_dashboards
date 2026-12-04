@@ -111,6 +111,7 @@ contracts/vehicles can't be filtered by these values yet.
 | C14 shared default block | Done | |
 | C15, C16 financing | Done, needs config | **Changed 6 Nov:** custom lender tables removed. Principal repaid = debits on the loan liability accounts picked in settings; interest = debits on the lender interest accounts. Actual repayments, no forward schedule (Odoo Loans app is not used by Green Hub) |
 | C17 forecast | Done | risk-adjusted uses trailing per-category rates from snapshots |
+| Collections round 2 (client 1 Dec) | Done | Shared period control drives every panel (week = weekly everywhere); lease net of late fees; gross logs vs payments + MTN charges line; lender 12-month table; Set targets grid; four target figures; USD on every money figure with Odoo's rate; C10 per product, C11 stacked by product; shared defaults block (`GhDefaultsBlock`) on Portfolio and Collections |
 | Logs vs Odoo payments (new, 6 Nov) | Done | side by side, matched on `payment_reference` (live never fills `payment.log.payment_id`) |
 | USD conversion | Done | Odoo rates; only when a lender currency is set |
 

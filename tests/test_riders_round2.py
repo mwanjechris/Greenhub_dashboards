@@ -11,7 +11,7 @@ from dateutil.relativedelta import relativedelta
 from odoo import fields
 from odoo.tests import HttpCase, TransactionCase, tagged
 
-MIGRATION = Path(__file__).resolve().parents[1] / "migrations" / "19.0.1.5.0" / "post-riders.py"
+MIGRATION = Path(__file__).resolve().parents[1] / "migrations" / "19.0.1.5.1" / "post-riders.py"
 
 
 def load_migration():

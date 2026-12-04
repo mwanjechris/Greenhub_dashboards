@@ -43,7 +43,8 @@ class GhKpiServiceBudget(models.AbstractModel):
         return "down" if key in ("COS", "EXP", "OEXP", "ALLOC") else "up"
 
     @api.model
-    def get_budget_dashboard(self, version_id=None, period="ytd", through=False, budget_id=None, revenue_basis="odoo"):
+    def get_budget_dashboard(self, version_id=None, period="ytd", through=False, budget_id=None, revenue_basis="odoo",
+                             currency="company"):
         self._check_access("budget")
         on = self._today()
         config = self.env["gh.dashboard.config"]._get_config()
@@ -262,9 +263,12 @@ class GhKpiServiceBudget(models.AbstractModel):
                             "lines": lines})
             return {"budgets": out}
 
-        return {
+        fx = self._fx_info(currency, end)
+        payload = {
             "as_of": ds(on), "computed_at": fields.Datetime.to_string(fields.Datetime.now()),
-            "company": self.env.company.name, "currency": self.env.company.currency_id.name,
+            "company": self.env.company.name, "currency": fx["code"],
+            "currency_key": currency if fx["available"] else "company",
+            "fx_currency": fx["lender"] if fx["available"] else False, "fx": self._fx_payload(fx),
             "budgets": [{"id": b.id, "name": b.name, "items": len(b.item_ids)} for b in budgets],
             "budget": {"id": budget.id, "name": budget.name} if budget else False,
             "versions": [{"id": v.id, "name": v.name, "kind": v.kind, "state": v.state,
@@ -287,3 +291,22 @@ class GhKpiServiceBudget(models.AbstractModel):
             "budget_lines": self._panel(self._budget_lines, budget, start, end),
             "is_manager": self.env.user.has_group("Greenhub_dashboards.group_gh_dashboard_manager"),
         }
+        if fx["code"] != fx["company"]:
+            self._budget_fx(payload, fx["convert"])
+        return payload
+
+    BUDGET_MONEY_KEYS = frozenset({
+        "actual", "budget", "month_actual", "month_budget", "abs", "ytd_budget", "ytd_actual", "year_budget",
+        "planned", "achieved", "theoretical", "actual_ytd", "forecast_rest", "approved_full_year", "outlook"})
+
+    def _budget_fx(self, payload, convert):
+        """Currency switch (D11): money at Odoo's rate on the last day of the period. Operational rows are converted
+        only when their unit is money; counts stay counts."""
+        for key in ("pl", "revenue_by_month", "outlook", "analytic_budgets", "budget_lines"):
+            self._fx_apply(payload[key], convert, self.BUDGET_MONEY_KEYS)
+        for row in payload["operational"].get("rows", []):
+            if row.get("unit") == "ugx":
+                for key in ("actual", "plan"):
+                    row[key] = convert(row[key])
+                if row.get("variance"):
+                    row["variance"]["abs"] = convert(row["variance"]["abs"])

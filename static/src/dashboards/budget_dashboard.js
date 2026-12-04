@@ -12,12 +12,13 @@ export class BudgetDashboard extends GhDashboardBase {
 
     initialState() {
         return { versionId: false, budgetId: false, period: "ytd", through: false, revenueBasis: "odoo",
-                 lineSearch: "", showUnbudgeted: false };
+                 lineSearch: "", showUnbudgeted: false, currency: "company" };
     }
 
     params() {
         return { version_id: this.state.versionId || false, budget_id: this.state.budgetId || false,
-                 period: this.state.period, through: this.state.through || false, revenue_basis: this.state.revenueBasis };
+                 period: this.state.period, through: this.state.through || false, revenue_basis: this.state.revenueBasis,
+                 currency: this.state.currency };
     }
 
     onThrough(ev) {

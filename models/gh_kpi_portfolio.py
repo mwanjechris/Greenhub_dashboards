@@ -7,7 +7,8 @@ from dateutil.relativedelta import relativedelta
 
 from odoo import _, api, fields, models
 
-from .gh_history import PAR_ORDER, RISK_ORDER, month_ends, week_ends
+from .gh_history import ACTIVE_STATES, PAR_ORDER, RISK_ORDER, month_ends, week_ends
+from .gh_kpi_service import STARTED_STATES
 
 RISK_LABELS = {
     "ahead": "Ahead", "ontrack": "On track", "norisk": "No risk", "low": "Low risk",
@@ -149,10 +150,26 @@ class GhKpiServicePortfolio(models.AbstractModel):
         lines, _r, _o = self._pl_read(date_from, date_to)
         return lines["REV"]["actual"] if "REV" in lines else None
 
-    def _default_block(self, on, rows, year):
+    def _active_during_ids(self, date_from, date_to, product_group_id=None):
+        """round2-collections (D5): contracts active at any time in [date_from, date_to]: started on or before the end,
+        and still running/paused or ended (terminated / closed / expired) on or after the start."""
+        contracts = self._contracts_of_group(product_group_id, [("state", "in", STARTED_STATES),
+                                                                ("contract_start_date", "<=", date_to)])
+        out = []
+        for c in contracts:
+            end = c.termination_date or c.contract_end_date
+            if c.state in ACTIVE_STATES or (end and end >= date_from):
+                out.append(c.id)
+        return out
+
+    def _default_block(self, on, rows, year, period=None, product_group_id=None):
+        """Shared default block (Portfolio and Collections). rows=None: no status recorded for the period (D18).
+
+        round2-collections (D4, D5): the rate is in-default ÷ active contracts at that date; new defaults are a
+        share of the contracts active at any time in the window; balances left on terminated defaulted contracts
+        that were never written off are their own line, never mixed into the rate."""
         config = self.env["gh.dashboard.config"]._get_config()
-        reporting = [r for r in rows if r["is_active"] or r["in_default"]]
-        defaults = [r for r in rows if r["in_default"]]
+        history = self.env["gh.history.service"]
         year_start = date(year, 1, 1)
         through = min(on, date(year, 12, 31))
         loss_accounts = config.default_loss_account_ids
@@ -182,27 +199,57 @@ class GhKpiServicePortfolio(models.AbstractModel):
                 weekly.append({"label": end.strftime("%d %b"), "end": fields.Date.to_string(end),
                                "from": fields.Date.to_string(start), "to": fields.Date.to_string(stop),
                                "loss": sum(b for d, b in per_day if start <= d <= stop)})
-        new_ids = set(self.env["default.tracking"].sudo().search(
-            [("date", ">=", year_start), ("date", "<=", through)]).mapped("contract_id").ids)
-        active_n = sum(1 for r in rows if r["is_active"])
-        return {
+
+        def new_defaults(date_from, date_to):
+            ids = set(self.env["default.tracking"].sudo().search(
+                [("date", ">=", date_from), ("date", "<=", date_to)]).mapped("contract_id").ids)
+            during = self._active_during_ids(date_from, date_to, product_group_id)
+            if product_group_id:
+                ids &= set(self._contracts_of_group(product_group_id, [("id", "in", list(ids))]).ids)
+            return {"value": len(ids), "pct": self._pct(len(ids), len(during)), "of": len(during),
+                    "from": fields.Date.to_string(date_from), "to": fields.Date.to_string(date_to),
+                    "domain": [("id", "in", sorted(ids))], "of_domain": [("id", "in", during)]}
+
+        out = {
             "year": year,
             "scope": config.default_scope,
             "scope_label": dict(config._fields["default_scope"].selection)[config.default_scope],
-            "rate": {"value": self._pct(len(defaults), len(reporting)), "count": len(defaults), "of": len(reporting),
-                     "domain": [("id", "in", [r["contract_id"] for r in defaults])]},
-            "arrears_in_default": sum(r["arrears"] for r in defaults),
             "losses_ytd": losses_ytd,
             "avg_monthly_loss": losses_ytd / months_elapsed if losses_ytd is not None and months_elapsed else None,
             "ytd_from": fields.Date.to_string(year_start), "ytd_to": fields.Date.to_string(through),
             "months_elapsed": round(months_elapsed, 1),
             "monthly": monthly,
             "weekly": weekly[-26:], "weekly_total": sum(w["loss"] for w in weekly),
-            "new_this_year": {"value": len(new_ids), "pct": self._pct(len(new_ids), active_n), "of": active_n,
-                              "domain": [("id", "in", sorted(new_ids))]},
+            "new_this_year": new_defaults(year_start, through),
             "loss_accounts_mapped": bool(loss_accounts), "loss_account_ids": loss_accounts.ids,
             "loss_accounts": ", ".join(loss_accounts.mapped("display_name")),
+            "status_on": fields.Date.to_string(on), "status_no_data": False,
         }
+        if period:
+            p_from, p_on = period["_start"], period["_on"]
+            out["period"] = {"label": period["label"], "from": fields.Date.to_string(p_from),
+                             "to": fields.Date.to_string(p_on),
+                             "loss": self._ledger_sum(loss_accounts, p_from, p_on),
+                             "new": new_defaults(p_from, p_on)}
+        if rows is None:
+            out.update(status_no_data=self._no_data(period, _("default status"))["message"] if period else True,
+                       rate={"value": None, "count": None, "of": None, "domain": False},
+                       arrears_in_default=None, residual={"count": None, "amount": None, "domain": False})
+            return out
+        defaults = [r for r in rows if r["in_default"]]
+        active_n = sum(1 for r in rows if r["is_active"])
+        defaulted = history._defaulted_contract_ids(on)
+        written_off = history._written_off_contract_ids()
+        residual = [r for r in rows if r["state"] == "terminated" and not r["in_default"]
+                    and r["contract_id"] in defaulted and r["contract_id"] not in written_off]
+        out.update(
+            rate={"value": self._pct(len(defaults), active_n), "count": len(defaults), "of": active_n,
+                  "domain": [("id", "in", [r["contract_id"] for r in defaults])]},
+            arrears_in_default=sum(r["arrears"] for r in defaults),
+            residual={"count": len(residual), "amount": sum(r["arrears"] for r in residual),
+                      "domain": [("id", "in", [r["contract_id"] for r in residual])]},
+        )
+        return out
 
     def _repossessions(self, year, product_group_id, on=None):
         Exit = self.env["gh.exit.type.rule"]
@@ -261,8 +308,11 @@ class GhKpiServicePortfolio(models.AbstractModel):
             start = snap.period_start
             new = {e.contract_id.id for e in events if start <= e.date <= snap.period_end}
             active = actives.get(snap.period_end)
-            out.append({"end": fields.Date.to_string(snap.period_end), "new": len(new), "outstanding": snap.value_count,
-                        "active": active, "new_pct": self._pct(len(new), active) if active else None,
+            # round2-collections (D5): new defaults as a share of contracts active at any time in the period
+            during = len(self._active_during_ids(start, snap.period_end))
+            out.append({"end": fields.Date.to_string(snap.period_end), "start": fields.Date.to_string(start),
+                        "new": len(new), "outstanding": snap.value_count,
+                        "active": active, "active_during": during, "new_pct": self._pct(len(new), during),
                         "outstanding_pct": self._pct(snap.value_count, active) if active else None})
         return out
 
@@ -332,7 +382,7 @@ class GhKpiServicePortfolio(models.AbstractModel):
 
     @api.model
     def get_portfolio_dashboard(self, product_group_id=None, grain="week", as_of=False, year=None, range_key="26w",
-                                period_type=False, ref_date=False, date_from=False, date_to=False):
+                                period_type=False, ref_date=False, date_from=False, date_to=False, currency="company"):
         """Portfolio payload for the selected period (decision D18): status figures at the period end, read live
         while the period is running and from a recorded snapshot for a past period; a past period with nothing
         recorded says so instead of showing today's figures. `as_of` (old week picker) still works."""
@@ -361,13 +411,15 @@ class GhKpiServicePortfolio(models.AbstractModel):
             period["_start"], self._range_start(range_key, grain, period["_end"]))
         last_snapshot = self.env["gh.kpi.snapshot"].sudo().search(
             [("company_id", "=", self.env.company.id)], order="period_end desc", limit=1)
-        return {
+        fx = self._fx_info(currency, on)
+        payload = {
             "as_of": fields.Date.to_string(on), "historic": historic, "period": self._period_payload(period),
             "status_date": fields.Date.to_string(on) if not no_status else False,
             "as_of_options": [fields.Date.to_string(d) for d in reversed(recorded)],
             "arrears_history_from": recorded[0].strftime("%d %b %Y") if recorded else False,
             "computed_at": fields.Datetime.to_string(fields.Datetime.now()), "company": self.env.company.name,
-            "currency": self.env.company.currency_id.name,
+            "currency": fx["code"], "currency_key": currency if fx["available"] else "company",
+            "fx_currency": fx["lender"] if fx["available"] else False, "fx": self._fx_payload(fx),
             "product_groups": self._group_payload(self.env["gh.product.group"].sudo().search([])),
             "years": list(range(self._today().year, self.env["gh.dashboard.config"]._get_config().history_start.year - 2, -1)),
             "year": year,
@@ -383,3 +435,23 @@ class GhKpiServicePortfolio(models.AbstractModel):
             "checks": self._portfolio_checks(core, riders) if core.get("ok") else [],
             "is_manager": self.env.user.has_group("Greenhub_dashboards.group_gh_dashboard_manager"),
         }
+        if fx["code"] != fx["company"]:
+            self._portfolio_fx(payload, fx["convert"])
+        return payload
+
+    def _portfolio_fx(self, payload, convert):
+        """Currency switch (D11): every money figure at Odoo's rate on the status date. Counts and % untouched; the
+        risk-band limits stay in UGX because the bands are defined in UGX."""
+        core = payload["core"]
+        if core.get("ok"):
+            for key in ("total_arrears", "avg_arrears", "credit"):
+                core[key]["value"] = convert(core[key]["value"])
+            core["total_arrears"]["late_fees"] = convert(core["total_arrears"]["late_fees"])
+            for row in core["par"]:
+                row["arrears"] = convert(row["arrears"])
+        trends = payload["trends"]
+        if trends.get("ok"):
+            for key in ("arrears", "avg_arrears"):
+                trends[key] = [convert(v) for v in trends.get(key, [])]
+        for key in ("defaults", "recovery"):
+            self._fx_apply(payload[key], convert)
