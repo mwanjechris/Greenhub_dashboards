@@ -32,6 +32,14 @@ accounting reports.
 | `available_vehicles` | Bikes counted as available | C09 sub-figure |
 | `fleet_cell` | Vehicles in a vehicle-distribution row, column or cell | Matrix rows, totals, B09 |
 | `contracts` | Live portfolio rows matching flags | B07, late-fee sub-figure on P02 |
+| `rate` (part = contracts / receipts / dues) | The contracts in the selected period's collection rate, their instalment receipts and instalments due (round 2) | C08, C09 |
+| `charges` | Odoo customer payments carrying a mobile-money charge, with gross, net and charge columns (round 2) | Logs vs payments: "MTN / mobile-money charges" |
+| `new_defaults` | Contracts that entered default (default-tracking log) in the dates (round 2) | Default rate trend (new), shared defaults block |
+
+Round 2 (Collections): the lease figure (C01 and the Lease row) is net of late fees. Its drill opens the
+lease receipts (gross); the lines under it open the gross receipts and the late-fee reconciliations
+(`late_fees`), and gross − late fees = the figure. The lender table opens journal items per account and
+month (`ledger`, side debit).
 
 Figures that stay non-clickable on purpose: percentages that are pure ratios of
 two clickable figures shown next to them (shares, Var %, performance %), and

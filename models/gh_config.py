@@ -66,8 +66,10 @@ class GhDashboardConfig(models.Model):
     default_scope = fields.Selection(
         [("episode", "Running/paused in default, plus terminated after a default and not yet written off"),
          ("payment_state", "Only running/paused contracts whose payment status is Default")],
-        default="episode", required=True,
-        help="What 'currently in default' covers. Green Hub to confirm (brief section 10).",
+        default="payment_state", required=True,  # round2-collections: decision D4
+        help="What 'currently in default' covers. Default (decision D4, Green Hub to confirm): only running/paused "
+             "contracts whose payment status is Default; balances left on terminated defaulted contracts show on "
+             "their own line.",
     )
     # ---- Collections (spec 5.3) ----
     forecast_weeks = fields.Integer(default=12, required=True)
@@ -76,7 +78,13 @@ class GhDashboardConfig(models.Model):
         help="Risk-adjusted forecast applies each risk category's collected/due rate over this window.",
     )
     fx_currency_id = fields.Many2one("res.currency", string="Lender currency",
-                                     default=lambda self: self.env.ref("base.USD", raise_if_not_found=False))
+                                     default=lambda self: self._default_fx_currency())
+
+    @api.model
+    def _default_fx_currency(self):
+        """round2-collections: USD when it exists and is active, else none (the dashboards then hide the toggle)."""
+        usd = self.env.ref("base.USD", raise_if_not_found=False)
+        return usd if usd and usd.active else False
 
     def _band_limits(self):
         """Upper limits for no-risk .. high, in the configured basis."""

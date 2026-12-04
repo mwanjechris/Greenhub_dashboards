@@ -78,6 +78,19 @@ class GhKpiTarget(models.Model):
     period_start = fields.Date(required=True)
     dim_key = fields.Char(default="")
     value = fields.Float(required=True)
+    # round2-collections (C3/C7): readable dimension in the "Set targets" grid
+    dim_label = fields.Char("Dimension", compute="_compute_dim_label")
+    version_state = fields.Selection(related="version_id.state", string="Version status")
+
+    def _compute_dim_label(self):
+        cats = dict(PAYMENT_CATEGORIES)
+        groups = {f"group:{g.id}": g.name for g in self.env["gh.product.group"].sudo().search([])}
+        for t in self:
+            key = t.dim_key or ""
+            if key.startswith("category:"):
+                t.dim_label = cats.get(key.split(":", 1)[1], key)
+            else:
+                t.dim_label = groups.get(key, key)
 
     _target_uniq = models.Constraint(
         "unique(version_id, metric_code, period_type, period_start, dim_key)",

@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+<!-- round2-collections (B1, P3; decisions D4, D5, D15): ONE defaults / losses / repossession / recovery block,
+     t-called by Portfolio & Credit Risk and Collections & Payments. Needs d.defaults, d.repossessions,
+     d.default_trend, d.recovery (gh.kpi.service) and the db* helpers of GhDashboardBase. -->
+<t t-name="greenhub_dashboards.GhDefaultsBlock">
+  <div class="gh-panel-error" t-if="panelError('defaults')">Default block failed: <t t-esc="panelError('defaults')"/></div>
+  <t t-if="ok('defaults')">
+  <t t-set="dd" t-value="d.defaults"/>
+  <div class="gh-row" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,.9fr)">
+    <div class="gh-mcard" data-gh-help="P13–P15"><span class="kc">P13–P15</span>
+      <div class="gh-mhead out">Default position · <t t-if="dd.period" t-esc="dd.period.label"/><t t-else="" t-esc="dd.year"/></div>
+      <div class="gh-mbody">
+        <div class="empty" t-if="dd.status_no_data"><b>No data recorded for this period</b><t t-esc="dd.status_no_data"/></div>
+        <t t-else="">
+          <div class="wf"><div class="wf-l"><span>Default rate <span class="muted">(as at <t t-esc="fmtDate(dd.status_on)"/>)</span></span><span class="lnk" t-on-click="() => this.open('rider.contract', dd.rate.domain, 'In default')"><t t-esc="fmtPct(dd.rate.value)"/> <span style="font-size:12px;color:var(--gh-ink-soft)">(<t t-esc="dd.rate.count"/> of <t t-esc="dd.rate.of"/> active)</span></span></div>
+            <div class="wf-b"><i t-att-style="'width:' + Math.min(100, dd.rate.value || 0) + '%;background:var(--gh-red);min-width:4px'"/></div></div>
+          <div class="wf"><div class="wf-l"><span>Arrears in default</span><span class="lnk" t-on-click="() => this.open('rider.contract', dd.rate.domain, 'In default')" t-esc="fmtInt(dd.arrears_in_default)"/></div>
+            <div class="wf-b"><i style="width:0"/></div></div>
+          <div class="wf" data-gh-help="P13R"><div class="wf-l"><span>Residual balances on terminated contracts, not written off</span><span class="lnk" t-on-click="() => this.open('rider.contract', dd.residual.domain, 'Terminated after default, not written off')"><t t-esc="fmtInt(dd.residual.amount)"/> <span style="font-size:12px;color:var(--gh-ink-soft)">(<t t-esc="dd.residual.count"/> contracts)</span></span></div>
+            <div class="wf-b"><i style="width:0"/></div></div>
+        </t>
+        <t t-if="dd.period">
+          <div class="wf"><div class="wf-l"><span>New defaults · <t t-esc="dd.period.label"/></span><span><span class="lnk" t-on-click="() => this.open('rider.contract', dd.period.new.domain, 'New defaults · ' + dd.period.label)" t-esc="dd.period.new.value"/> <span style="font-size:12px;color:var(--gh-ink-soft)">(<t t-esc="fmtPct(dd.period.new.pct)"/> of <span class="lnk" t-on-click="() => this.open('rider.contract', dd.period.new.of_domain, 'Contracts active during ' + dd.period.label)" t-esc="dd.period.new.of"/> active during the period)</span></span></div>
+            <div class="wf-b"><i t-att-style="'width:' + Math.min(100, dd.period.new.pct || 0) + '%;background:var(--gh-red);min-width:4px'"/></div></div>
+          <div class="wf"><div class="wf-l"><span>Default losses · <t t-esc="dd.period.label"/></span><span class="lnk" t-on-click="() => this.dbLossItems(dd.period.from, dd.period.to, 'Default losses · ' + dd.period.label)" t-esc="dd.period.loss !== null ? fmtInt(dd.period.loss) : '—'"/></div>
+            <div class="wf-b"><i style="width:0"/></div></div>
+        </t>
+        <div class="wf"><div class="wf-l"><span>New defaults in <t t-esc="dd.year"/></span><span><span class="lnk" t-on-click="() => this.open('rider.contract', dd.new_this_year.domain, 'New defaults ' + dd.year)" t-esc="dd.new_this_year.value"/> <span style="font-size:12px;color:var(--gh-ink-soft)">(<t t-esc="fmtPct(dd.new_this_year.pct)"/> of <span class="lnk" t-on-click="() => this.open('rider.contract', dd.new_this_year.of_domain, 'Contracts active during ' + dd.year)" t-esc="dd.new_this_year.of"/> active during the year)</span></span></div>
+          <div class="wf-b"><i t-att-style="'width:' + Math.min(100, dd.new_this_year.pct || 0) + '%;background:var(--gh-red);min-width:4px'"/></div></div>
+        <div class="wf"><div class="wf-l"><span>Average monthly default loss</span><span class="lnk" t-on-click="() => this.dbLossItems(dd.ytd_from, dd.ytd_to, 'Default losses YTD')" t-esc="dd.avg_monthly_loss !== null ? fmtInt(dd.avg_monthly_loss) : '—'"/></div>
+          <div class="wf-b"><i style="width:0"/></div></div>
+        <div class="gh-assume">In default: <t t-esc="dd.scope_label"/>. Green Hub to confirm.</div>
+        <div class="gh-fill"/>
+        <div class="tot"><div><div class="tot-l">Default losses YTD</div><div class="tot-c">Written off 1 Jan – <t t-esc="fmtDate(dd.ytd_to)"/> · <t t-esc="dd.months_elapsed"/> months
+            <span class="gh-rpt" style="padding:0 6px;margin-left:4px" t-on-click="() => this.report('gl', dd.ytd_from, dd.ytd_to)">General Ledger ↗</span></div></div>
+          <div class="tot-n out lnk" title="Journal items on the default-loss accounts" t-on-click="() => this.dbLossItems(dd.ytd_from, dd.ytd_to, 'Default losses YTD')" t-esc="dd.losses_ytd !== null ? fmtInt(dd.losses_ytd) : '—'"/></div>
+      </div>
+    </div>
+    <div class="gh-panel" data-gh-help="P16"><span class="kc">P16 · P19</span>
+      <div class="gh-ptitle"><h3 class="gh-h3"><t t-if="state.lossGrain === 'week'">Weekly</t><t t-else="">Monthly</t> default losses</h3>
+        <span class="gh-seg gh-seg-light"><button t-att-class="state.lossGrain !== 'week' ? 'on' : ''" t-on-click="() => { this.state.lossGrain = 'month'; }">Month</button><button t-att-class="state.lossGrain === 'week' ? 'on' : ''" t-on-click="() => { this.state.lossGrain = 'week'; }">Week</button></span>
+        <span class="gh-rpts"><span class="gh-rpt" t-on-click="() => this.report('gl', dd.ytd_from, dd.ytd_to)">GL ↗</span></span></div>
+      <div class="gh-pcap" t-if="state.lossGrain === 'week'">Posted to <t t-esc="dd.loss_accounts or 'the write-off ledger'"/> · weeks ending Sunday, last <t t-esc="dd.weekly.length"/> weeks of <t t-esc="dd.year"/> · <t t-esc="fmtInt(dd.weekly_total)"/> in the year</div>
+      <div class="gh-pcap" t-else="">Posted to <t t-esc="dd.loss_accounts or 'the write-off ledger'"/> · label = loss as % of revenue</div>
+      <t t-if="dd.loss_accounts_mapped"><GhChart t-if="state.lossGrain === 'week'" kind="'bar'" config="dbWeeklyLossChart"/><GhChart t-else="" kind="'bar'" config="dbLossChart"/></t>
+      <div class="empty" t-else=""><b>Pick the write-off ledger</b>Settings › Ledgers › Default-loss accounts.</div>
+    </div>
+    <div class="gh-panel" t-if="ok('repossessions')" data-gh-help="P20"><span class="kc">P20</span>
+      <t t-set="rp" t-value="d.repossessions"/>
+      <h3 class="gh-h3">Repossession → refinancing</h3>
+      <div class="gh-pcap">Days from repossession to the next contract on the same bike · <t t-esc="dd.year"/></div>
+      <div class="empty" t-if="!rp.exit_rules"><b>Awaiting exit types</b>Map closure reasons under Configuration › Exit types.</div>
+      <t t-else="">
+        <div class="gh-tiles" style="grid-template-columns:1fr 1fr;gap:10px">
+          <div class="lnk" t-on-click="() => this.open('rider.contract', rp.refinanced_domain, 'Refinancing contracts')"><div class="gh-tile-l">Average</div><div class="gh-tile-n"><t t-esc="rp.avg_days ?? '—'"/><small> d</small></div></div>
+          <div class="lnk" t-on-click="() => this.open('rider.contract', rp.refinanced_domain, 'Refinancing contracts')"><div class="gh-tile-l">Median</div><div class="gh-tile-n"><t t-esc="rp.median_days ?? '—'"/><small> d</small></div></div>
+        </div>
+        <table class="t" style="margin-top:14px"><tbody>
+          <tr t-on-click="() => this.open('rider.contract', rp.domain, 'Repossessions')"><td>Repossessed bikes (<t t-esc="dd.year"/>)</td><td class="r"><b t-esc="rp.repossessed"/></td></tr>
+          <tr t-on-click="() => this.open('rider.contract', rp.refinanced_domain, 'Refinancing contracts')"><td>Refinanced</td><td class="r" t-esc="rp.refinanced"/></tr>
+          <tr t-on-click="() => this.open('fleet.vehicle', rp.waiting_domain, 'Waiting for refinancing')"><td>Still waiting</td><td class="r"><span class="st wrn">● <t t-esc="rp.waiting"/></span></td></tr>
+          <tr t-if="rp.avg_waiting_days !== null" t-on-click="() => this.open('fleet.vehicle', rp.waiting_domain, 'Waiting for refinancing')"><td>Average days waiting so far</td><td class="r"><t t-esc="rp.avg_waiting_days"/> d</td></tr>
+        </tbody></table>
+        <t t-if="rp.waiting_rows.length">
+          <div class="gh-h4" style="margin-top:12px">Bikes waiting</div>
+          <table class="t" style="margin-top:4px">
+            <thead><tr><th>Bike</th><th>Repossessed</th><th class="r">Days waiting</th></tr></thead>
+            <tbody>
+              <t t-foreach="rp.waiting_rows" t-as="w" t-key="w.contract_id">
+                <tr t-on-click="() => this.open('fleet.vehicle', [['id', '=', w.bike_id]], w.bike)"><td t-esc="w.bike"/><td class="muted" t-esc="fmtDate(w.since)"/><td class="r"><b t-esc="w.days"/></td></tr>
+              </t>
+            </tbody>
+          </table>
+        </t>
+        <div class="gh-assume" t-if="rp.reconcile">
+          Riders &amp; Customers shows <b t-esc="rp.reconcile.riders_refinancing"/> re-financing bikes available: every available bike that was ever on a contract.
+          <t t-esc="rp.reconcile.waiting_available"/> of them are this year's default repossessions waiting;
+          <span class="lnk" t-on-click="() => this.open('fleet.vehicle', rp.reconcile.other_domain, 'Available re-financing bikes, other reasons')"><t t-esc="rp.reconcile.other_available"/> others</span> came back for other reasons (returns, completions, upgrades, earlier years).
+          <t t-if="rp.reconcile.waiting_not_available"><span class="lnk" t-on-click="() => this.open('fleet.vehicle', rp.reconcile.not_available_domain, 'Waiting, not in state Available')"><t t-esc="rp.reconcile.waiting_not_available"/> waiting bikes</span> are not in the state Available (e.g. in repair).</t>
+        </div>
+      </t>
+    </div>
+  </div>
+
+  <div class="gh-row" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
+    <div class="gh-panel" data-gh-help="P18"><span class="kc">P18</span>
+      <h3 class="gh-h3">Default rate trend</h3>
+      <div class="gh-pcap">Per month. New = entered default in the month, % of contracts active at any time in the month. Outstanding = in default at month end, % of contracts active then</div>
+      <t t-if="ok('default_trend') and d.default_trend.rows.length >= 2">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div><div class="gh-h4">New defaults</div><GhChart kind="'line'" config="dbTrendChart('new')"/></div>
+          <div><div class="gh-h4">Outstanding at month end</div><GhChart kind="'line'" config="dbTrendChart('outstanding')"/></div>
+        </div>
+        <table class="t" style="margin-top:12px">
+          <thead><tr><th>Month end</th><th class="r">New</th><th class="r">% of active in month</th><th class="r">Outstanding</th><th class="r">% of active at end</th></tr></thead>
+          <tbody>
+            <t t-foreach="dbTrendRows" t-as="r" t-key="r.end">
+              <tr><td t-esc="fmtDate(r.end)"/>
+                <td class="r lnk" t-on-click="() => this.drill('new_defaults', { date_from: r.start, date_to: r.end, label: 'New defaults in the month' })" t-esc="r.new"/>
+                <td class="r"><t t-esc="fmtPct(r.new_pct)"/> <span class="muted">of <t t-esc="r.active_during"/></span></td>
+                <td class="r lnk" t-on-click="() => this.drill('snapshots', { period_type: 'month', period_end: r.end, in_default: true, label: 'In default at month end' })" t-esc="r.outstanding"/>
+                <td class="r"><t t-esc="fmtPct(r.outstanding_pct)"/> <span class="muted">of <t t-esc="r.active ?? '—'"/></span></td></tr>
+            </t>
+          </tbody>
+        </table>
+      </t>
+      <div class="empty" t-else=""><b>Awaiting month-end history</b>Needs at least two month-end snapshots.</div>
+    </div>
+    <div class="gh-panel" data-gh-help="P17"><span class="kc">P17</span>
+      <h3 class="gh-h3">Default loss against revenue</h3>
+      <div class="gh-pcap">Month by month, <t t-esc="dd.year"/>. Revenue = recognised revenue from Odoo's Profit and Loss (not cash collected)</div>
+      <table class="t">
+        <thead><tr><th>Month</th><th class="r">Default loss</th><th class="r">Revenue (P&amp;L)</th><th class="r">Loss / revenue</th></tr></thead>
+        <tbody>
+          <t t-foreach="dd.monthly" t-as="m" t-key="m.from">
+            <tr><td t-esc="m.month"/>
+              <td class="r lnk" t-on-click="() => this.dbLossItems(m.from, m.to, 'Default losses · ' + m.month)" t-esc="m.loss !== null ? fmtInt(m.loss) : '—'"/>
+              <td class="r lnk" t-on-click="() => this.report('pl', m.from, m.to)" t-esc="m.revenue !== null ? fmtInt(m.revenue) : '—'"/>
+              <td class="r" t-esc="fmtPct(m.loss_pct)"/></tr>
+          </t>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="gh-panel" data-gh-help="P21"><span class="kc">P21</span>
+    <h3 class="gh-h3">Arrears recovery</h3>
+    <div class="gh-pcap">Opening arrears recovered during the month (<t t-esc="d.currency"/>)</div>
+    <table class="t" t-if="ok('recovery') and d.recovery.rows.length">
+      <thead><tr><th>Month</th><th class="r">Opening</th><th class="r">Closing</th><th class="r">Recovered from opening</th><th>Recovery %</th></tr></thead>
+      <tbody>
+        <t t-foreach="d.recovery.rows" t-as="r" t-key="r.month">
+          <tr t-on-click="() => this.dbArrearsAt('month', r.prev_end, 'Opening arrears')"><td t-esc="r.month"/>
+            <td class="r lnk" t-on-click.stop="() => this.dbArrearsAt('month', r.prev_end, 'Opening arrears')" t-esc="fmtMoney(r.opening)"/>
+            <td class="r lnk" t-on-click.stop="() => this.dbArrearsAt('month', r.end, 'Closing arrears')" t-esc="fmtMoney(r.closing)"/>
+            <td class="r lnk" title="The contracts in arrears at the opening, whose receipts during the month make up the recovery" t-on-click.stop="() => this.dbArrearsAt('month', r.prev_end, 'Recovery base: in arrears at opening')" t-esc="fmtMoney(r.recovered)"/>
+            <td><span style="display:flex;align-items:center;gap:8px"><span class="minibar" style="flex:1"><i t-att-style="'width:' + Math.max(2, r.pct || 0) + '%;background:var(--gh-green)'"/></span><span class="muted" t-esc="fmtPct(r.pct)"/></span></td></tr>
+        </t>
+      </tbody>
+    </table>
+    <div class="empty" t-else=""><b>Awaiting month-end history</b>Needs two recorded month-end snapshots; earlier months cannot be rebuilt exactly from Odoo.</div>
+  </div>
+  </t>
+</t>
+</templates>

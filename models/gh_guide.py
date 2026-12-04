@@ -272,15 +272,6 @@ class GhKpiServiceGuide(models.AbstractModel):
             _("Click a segment or a row to open the contracts in that bucket."),
             _("PAR looks at time; the risk distribution looks at amount. A contract can be a few days late on a "
               "large amount, or long overdue on a small one."))
-        add("P13", "portfolio", _("Current default rate"),
-            _("What share of the lending book is in default right now."),
-            _("Contracts in default ÷ reporting portfolio. The reporting portfolio is the active contracts plus the "
-              "contracts counted as in default. Definition of \"in default\" in force: %(scope)s. New defaults in the "
-              "year = contracts with a default-tracking entry dated in the year, shown as a share of active contracts.",
-              scope=s["default_scope"]),
-            _("Payment status, the default-tracking log and written-off instalments. The definition is chosen in "
-              "Dashboard settings."),
-            _("Opens the contracts in default."))
         add("P14", "portfolio", _("Default losses, year to date"),
             _("Money actually written off this year because riders defaulted. A loss, not arrears."),
             _("The posted journal entries on the write-off account(s) from 1 January to the as-of date. "
@@ -288,11 +279,6 @@ class GhKpiServiceGuide(models.AbstractModel):
             _("Odoo Accounting. The account is chosen in Dashboard settings, so the figure always equals the "
               "General Ledger."),
             _("Opens the journal items. \"GL\" opens Odoo's General Ledger for the same dates."))
-        add("P15", "portfolio", _("Average monthly default loss"),
-            _("The typical loss per month so far this year."),
-            _("Default losses year to date (P14) ÷ months elapsed in the year, counted in days so a part month "
-              "counts as a part."),
-            _("Same as Default losses."))
         add("P16", "portfolio", _("Monthly and weekly default losses"),
             _("How much was written off in each month, or each week, of the year."),
             _("Posted journal entries on the write-off account(s), month by month; switch to Week for weeks ending "
@@ -300,17 +286,6 @@ class GhKpiServiceGuide(models.AbstractModel):
             _("Odoo Accounting."),
             _("Click a bar to open that period's journal items."),
             _("This panel is also the default-loss trend (P19 in the specification)."))
-        add("P17", "portfolio", _("Default loss against revenue"),
-            _("How big the losses are compared with what the business earned in the same month."),
-            _("That month's default loss ÷ that month's Revenue."),
-            _("Loss from the write-off account(s); Revenue is the Revenue line of Odoo's Profit and Loss."),
-            _("Opens Odoo's Profit and Loss for that month."))
-        add("P18", "portfolio", _("Default rate trend"),
-            _("Whether defaults are speeding up or easing."),
-            _("Two series per month: contracts that entered default during the month, and contracts in default at "
-              "the month end. The table gives both as a share of the active contracts at that month end."),
-            _("New defaults from the default-tracking log; contracts in default from stored snapshots."),
-            _("Click a point to open the contracts."))
         add("P20", "portfolio", _("Repossession to refinancing"),
             _("How fast a repossessed bike gets back on the road with a new rider."),
             _("Contracts that ended in the selected year because of repossession or default. For each bike, the days "
@@ -353,128 +328,12 @@ class GhKpiServiceGuide(models.AbstractModel):
             _("Click a column to open the contracts at that date."), code="P22")
 
         # ---------------------------------------------------------- Collections & Payments
-        add("C01", "collections", _("Lease collections"),
-            _("Cash received from riders for lease instalments in the period."),
-            _("Successful incoming mobile-money receipts in the period that fall in the category Lease. The app labels "
-              "every instalment payment LEASE, so late fees paid by riders are inside this figure; the line under it "
-              "says how much, from Odoo: the part of each receipt's Odoo payment that settled a penalty (late-fee) "
-              "invoice. Deposits are a separate category and are not included."),
-            _("Payment logs from the Green Hub app, sorted by Configuration › Payment category rules; late fees from "
-              "Odoo's reconciliations of penalty invoices with those receipts' payments."),
-            _("Opens the lease receipts. The late-fee figure opens the Odoo reconciliations behind it."),
-            _("This is cash received. It is not revenue: revenue is on Budget & Performance and comes from Accounting."))
         add("C02", "collections", _("Lease instalments due"),
             _("What riders were supposed to pay on lease contracts in the period."),
             _("The instalment amounts on lease-to-own contracts whose due date falls in the period. Cancelled "
               "instalments are left out."),
             _("The payment schedule on each contract."),
             _("Opens the instalments."))
-        add("C03", "collections", _("Collection progress"),
-            _("How the cash coming in compares with what fell due."),
-            _("Lease collections (C01) ÷ Lease instalments due (C02). It is a cash ratio: money received in the period "
-              "may be paying off older instalments, so it can pass 100. The line under the figure also gives the share "
-              "of the month that has gone by, and the share of the instalments due in the period that are fully paid."),
-            _("Payment logs and the payment schedule."),
-            _("Opens the lease receipts. The link opens the instalments paid."))
-        add("C04", "collections", _("Cash collected by category"),
-            _("All the cash received from riders, by what it was for."),
-            _("Every successful incoming receipt in the period is put in exactly one category: lease, rental, deposit, "
-              "battery swap, late fee or spare parts. Failed and outgoing transactions are left out. The categories "
-              "must add up to the total."),
-            _("Payment logs from the Green Hub app, sorted by Configuration › Payment category rules."),
-            _("Click a row to open its receipts. An \"of which late fees\" line opens the Odoo reconciliations behind it."),
-            _("An \"of which late fees\" line is part of the row above it, not an extra category: late fees paid inside "
-              "lease or rental receipts, from Odoo. Late fees written off (not cash) are not counted. A row \"Other\" "
-              "with a warning means some receipts matched no rule. Add a rule for them."))
-        add("C05", "collections", _("Collections target"),
-            _("What Green Hub planned to collect in the period, by category."),
-            _("The target lines for the period from the approved operational target version."),
-            _("Configuration › Operational target versions. Targets can be imported from a spreadsheet."),
-            _("Click a target to open its lines."),
-            _("Shows a dash when there is no approved target version covering today."))
-        add("C06", "collections", _("Collections against target"),
-            _("How much of the period's target has been collected so far."),
-            _("Total cash collected ÷ the full target for the period."),
-            _("Payment logs and the approved target version."),
-            _("Opens the target lines."))
-        add("C07", "collections", _("Variance to pro-rata target"),
-            _("Whether collections are ahead of or behind where they should be at this point in the month."),
-            _("Pro-rata target = the month's target × days elapsed ÷ days in the month. Variance = cash collected − "
-              "pro-rata target. Positive is favourable."),
-            _("Payment logs and the approved target version."),
-            _("Opens the receipts."))
-        add("C08", "collections", _("Active-contract collection rate"),
-            _("Of what the live contracts were due to pay last month, how much they paid."),
-            _("For the last full month: instalment money received (lease and rental) ÷ instalments due, for the "
-              "contracts that were active at that month end."),
-            _("Payment logs, the payment schedule and the month-end snapshot."),
-            _("Opens the contracts in the rate. The links open the receipts and the instalments due."),
-            _("Not capped at 100: riders catching up on arrears can push it above."))
-        add("C09", "collections", _("Entire-fleet collection rate"),
-            _("What the whole fleet earned against what it could have earned, idle bikes included."),
-            _("The same cash as C08 ÷ (instalments due + what the available bikes would have owed). An available bike "
-              "is counted at the standard weekly instalment of its product group for the weeks in the month."),
-            _("As C08, plus the available vehicles and the standard instalment in Configuration › Product groups."),
-            _("Opens the contracts in the rate. The link opens the available bikes."),
-            _("The gap between C08 and C09 is the cost of idle bikes."))
-        add("C10", "collections", _("Collection rates over time"),
-            _("Whether riders are paying better or worse, period by period."),
-            _("The active-contract rate (C08) and the entire-fleet rate (C09) for each week or month. The dotted line "
-              "is 100; the rates are not capped."),
-            _("Stored snapshots."),
-            _("Click a point to open that period."))
-        add("C11", "collections", _("Monthly collections against amount due"),
-            _("Month by month, cash received for instalments next to what fell due."),
-            _("Bar = lease and rental receipts in the month. Tick = instalments due in the month. Label = bar ÷ tick."),
-            _("Payment logs and the payment schedule."),
-            _("Click a bar to open that month's receipts."))
-        add("C12", "collections", _("Collections by bike model"),
-            _("Which products bring in the cash."),
-            _("Last full month's instalment receipts by product group, and each group's share of the total."),
-            _("Payment logs, with the product taken from the contract on the receipt."),
-            _("Click a row to open the receipts."),
-            _("Grouped by product group (Zembo, iQube, NIU), which is what the specification calls bike model."))
-        add("C13", "collections", _("Collection performance by model"),
-            _("Which products' riders pay best."),
-            _("For each product group last month: instalment receipts ÷ instalments due."),
-            _("Payment logs and the payment schedule."),
-            _("Click Due to open the instalments."))
-        add("C14", "collections", _("Defaults and losses"),
-            _("The headline default figures, repeated here so collections can be read alongside them."),
-            _("The same figures as on Portfolio & Credit Risk: current default rate, arrears in default, losses year to "
-              "date, and last month's loss against revenue. One calculation feeds both dashboards."),
-            _("See P13, P04, P14 and P17."),
-            _("Each figure opens its records."))
-        add("C15", "collections", _("Collections against lender repayments"),
-            _("Whether rider payments cover what Green Hub pays its lenders."),
-            _("For the last full month: instalment cash collected, next to principal repaid and interest paid. "
-              "Principal = debits on the loan accounts (%(loans)s). Interest = debits on the lender interest "
-              "accounts (%(interest)s).", loans=s["loan_accounts"], interest=s["interest_accounts"]),
-            _("Payment logs for the cash; Odoo Accounting for the repayments. Accounts are chosen in Dashboard settings."),
-            _("Each figure opens its receipts or journal items."),
-            _("These are repayments actually posted, not a forward schedule: Green Hub does not use Odoo's Loans app."))
-        add("C16", "collections", _("Debt-service cash coverage"),
-            _("How many times over the instalment cash covers the lender repayments."),
-            _("Instalment cash collected ÷ (principal repaid + interest paid), last full month."),
-            _("Same as C15."),
-            "",
-            _("A cash coverage figure. It is not the DSCR a lender calculates from profit."))
-        add("C17", "collections", _("Cash collection forecast"),
-            _("How much cash to expect over the coming weeks."),
-            _("Contractual = the open instalments falling due in each of the next %(weeks)s weeks on active contracts. "
-              "Risk-adjusted = each instalment × the share that contracts in the same risk category actually paid of "
-              "what they were due over the last %(rate)s weeks.", weeks=s["forecast_weeks"], rate=s["rate_weeks"]),
-            _("The payment schedule, each contract's risk category and stored weekly snapshots."),
-            _("Click a bar to open the instalments due that week."),
-            _("A risk category with no history yet is counted in full, and the panel says so."))
-        add("LOGS", "collections", _("Green Hub payment logs against Odoo payments"),
-            _("Proof that the cash on this dashboard is the same cash finance sees in Accounting."),
-            _("Left: successful incoming receipts logged by the Green Hub app. Right: posted customer payments in Odoo "
-              "for the same dates. A pair is matched when both carry the same payment reference. \"Only on one side\" "
-              "lists what has no partner. The difference should be zero."),
-            _("Payment logs and Odoo customer payments."),
-            _("Every number opens its records."),
-            _("A payment dated a day apart from its log can fall on the other side of a period edge."), code="Odoo")
 
         # ---------------------------------------------------------- Budget & Performance
         add("B01", "budget", _("Importing targets"),
@@ -590,6 +449,218 @@ class GhKpiServiceGuide(models.AbstractModel):
             _("A budget opens in Odoo; a line opens the entries behind its achieved amount; \"Report\" opens Odoo's "
               "budget analysis."), code="Odoo")
 
+        # ---------------------------------------------------------- round2-collections (client feedback 1 Dec 2026)
+        # Entries below are new or rewritten for the Collections round (C1-C10, B1, P3; decisions D4, D5, D11-D15).
+        # round2-collections
+        add("P13", "portfolio", _("Default rate"),
+            _("The share of live contracts that are in default."),
+            _("Contracts in default ÷ active contracts (Running or Paused) at the same date. In default: %(scope)s.",
+              scope=s["default_scope"]),
+            _("Payment status on the contracts, or the weekly snapshot for a past period."),
+            _("Opens the contracts in default."),
+            _("Balances still owed on terminated contracts that defaulted are not in the rate: they are on their own "
+              "line, \"Residual balances on terminated contracts, not written off\"."))
+        # round2-collections
+        add("P13R", "portfolio", _("Residual balances on terminated contracts, not written off"),
+            _("Money still owed on contracts that were terminated after a default and never written off."),
+            _("Terminated contracts that have a default-tracking record and no written-off instalment: their count "
+              "and their outstanding balance at the date."),
+            _("Contract state, the default-tracking log and the payment schedule."),
+            _("Opens those contracts."),
+            _("Writing these balances off in Accounting moves them to Default losses and removes them from this line."))
+        # round2-collections
+        add("P15", "portfolio", _("Average monthly default loss"),
+            _("The typical loss per month so far this year."),
+            _("Default losses year to date (P14) ÷ months elapsed in the year, counted in days so a part month "
+              "counts as a part. New defaults are shown as a share of the contracts active at any time in the "
+              "period (or year), so terminated contracts are in both the count and the base."),
+            _("Same as Default losses."),
+            _("Opens the journal items."))
+        # round2-collections
+        add("P17", "portfolio", _("Default loss against revenue"),
+            _("How big the losses are compared with what the business earned in the same month."),
+            _("For each month of the year: that month's default loss ÷ that month's revenue."),
+            _("Loss from the write-off account(s); revenue is the recognised revenue from Odoo's Profit and Loss "
+              "(the Revenue line), not cash collected."),
+            _("A loss opens its journal items; a revenue figure opens Odoo's Profit and Loss for that month."))
+        # round2-collections
+        add("P18", "portfolio", _("Default rate trend"),
+            _("Whether defaults are speeding up or easing."),
+            _("Two separate series per month. New: contracts that entered default during the month, as a share of "
+              "the contracts active at any time in that month. Outstanding: contracts in default at the month end, "
+              "as a share of the active contracts at that month end."),
+            _("New defaults from the default-tracking log; contracts in default from stored month-end snapshots."),
+            _("Click a point or a count to open the contracts."))
+        # round2-collections
+        add("C01", "collections", _("Lease collections"),
+            _("Cash received from riders for lease instalments in the period, without late fees."),
+            _("Successful incoming mobile-money receipts in the category Lease, minus the late fees settled inside "
+              "them. The app labels every instalment payment LEASE, so Odoo tells the late fee apart: the part of "
+              "each receipt's Odoo payment reconciled with a penalty (late-fee) invoice. Those late fees are counted "
+              "in the Late fees row instead. Deposits are their own category."),
+            _("Payment logs from the Green Hub app (Configuration › Payment category rules) and Odoo's "
+              "reconciliations of penalty invoices with those receipts' payments."),
+            _("The figure opens the lease receipts (gross). The line under it shows receipts − late fees inside = "
+              "the figure; each part opens its records, so the lists add up to it."),
+            _("This is cash received. It is not revenue: revenue is on Budget & Performance and comes from Accounting."))
+        # round2-collections
+        add("C03", "collections", _("Collection progress"),
+            _("How the cash coming in compares with what fell due."),
+            _("Lease collections without late fees (C01) ÷ Lease instalments due (C02). A cash ratio: money received "
+              "may pay off older instalments, so it can pass 100. The line under it gives the share of the period "
+              "gone by and the share of the instalments due that are fully paid."),
+            _("Payment logs, Odoo reconciliations and the payment schedule."),
+            _("Opens the lease receipts. The link opens the instalments paid."))
+        # round2-collections
+        add("C04", "collections", _("Cash collected by category"),
+            _("All the cash received from riders, by what it was for."),
+            _("Every successful incoming receipt in the period is in exactly one category: lease, rental, deposit, "
+              "battery swap, late fee or spare parts. Late fees settled inside lease or rental receipts are moved "
+              "from those rows to the Late fees row, so the rows still add up to the total cash collected."),
+            _("Payment logs from the Green Hub app, sorted by Configuration › Payment category rules; late fees from "
+              "Odoo's reconciliations."),
+            _("Click a row to open its receipts. Under lease and rental: the gross receipts and the late fees taken "
+              "out (gross − late fees = the row). Under Late fees: the part settled inside instalment receipts."),
+            _("Late fees written off (not cash) are not counted. A row \"Other\" with a warning means some receipts "
+              "matched no rule."))
+        # round2-collections
+        add("C05", "collections", _("Collections target"),
+            _("What Green Hub planned to collect in the period, by category."),
+            _("Targets are kept per month and category. Period target = the monthly targets spread evenly over "
+              "the days of each month and added up for the days of the period: a week gets 7 days' worth of its "
+              "month, a quarter or year adds its months. Pro-rata target = the same up to the last day counted "
+              "(today while the period runs)."),
+            _("The approved operational target version covering the period."),
+            _("Click a target to open its lines."),
+            _("Shows a dash when no approved version covers the period."))
+        # round2-collections
+        add("C06", "collections", _("Collections against the period target"),
+            _("How much of the period's target has been collected, and by how much it is over or under."),
+            _("Achieved = total cash collected ÷ period target. Variance = cash collected − period target, in "
+              "money and as a share of the target."),
+            _("Payment logs and the approved target version."),
+            _("Opens the target lines."))
+        # round2-collections
+        add("C07", "collections", _("Collections against the pro-rata target"),
+            _("Whether collections are ahead of or behind where they should be by now."),
+            _("Variance = cash collected − pro-rata target (the period target up to the last day counted), in money "
+              "and as a share of the pro-rata target. Positive is favourable."),
+            _("Payment logs and the approved target version."),
+            _("Opens the target lines."))
+        # round2-collections
+        add("C_TGT", "collections", _("How to set collection targets"),
+            _("Where the collection targets come from and how a manager changes them."),
+            _("1. Pick the period on the dashboard (a month, quarter or year). 2. Click \"Set targets\" (Dashboard "
+              "Managers only): a grid opens with one line per month and category in the working version, which is "
+              "created if there is none. 3. Type the monthly targets and save. 4. Open the version (Configuration › "
+              "Operational target versions, or the version name on the dashboard) and click Approve: only approved "
+              "versions count, and an approved version is locked. To change an approved plan, make a revision. "
+              "Alternatively \"Import .xlsx\" loads a spreadsheet (metric_code C05, period YYYY-MM, dimension = the "
+              "category, value)."),
+            _("Operational target versions (gh.kpi.target)."),
+            _("\"Set targets\" opens the grid; \"Import .xlsx\" opens the import."), code="C05")
+        # round2-collections
+        add("C08", "collections", _("Active-contract collection rate"),
+            _("Of what the live contracts were due to pay in the period, how much they paid."),
+            _("Instalment money received (lease and rental) ÷ instalments due in the period, for the contracts "
+              "active at the period end: today's active contracts while the period runs, else the contracts in the "
+              "latest snapshot recorded in the period. No snapshot: \"No data recorded for this period\"."),
+            _("Payment logs, the payment schedule and the snapshots."),
+            _("Opens the contracts in the rate. The links open the receipts and the instalments due, for exactly "
+              "those contracts."),
+            _("Not capped at 100: riders catching up on arrears can push it above."))
+        # round2-collections
+        add("C09", "collections", _("Entire-fleet collection rate"),
+            _("What the whole fleet earned against what it could have earned, idle bikes included."),
+            _("The same cash as C08 ÷ (instalments due + what the available bikes would have owed). An available bike "
+              "counts at the standard weekly instalment of its product group for the days of the period. For a past "
+              "period: the stored week or month-end values inside it."),
+            _("As C08, plus the available vehicles and the standard instalment in Configuration › Product groups."),
+            _("Opens the contracts in the rate. The link opens the available bikes."),
+            _("The gap between C08 and C09 is the cost of idle bikes."))
+        # round2-collections
+        add("C10", "collections", _("Collection rates over time"),
+            _("Whether riders are paying better or worse, period by period, and for which product."),
+            _("Active contracts: one line per product group, collected ÷ due for the contracts active at each week "
+              "or month end. Entire fleet: the all-product active and entire-fleet rates (idle bikes are not stored "
+              "per product). The dotted line is 100; the rates are not capped."),
+            _("Stored contract and KPI snapshots."),
+            _("Click a point to open the contracts at that period end."))
+        # round2-collections
+        add("C11", "collections", _("Monthly collections against amount due"),
+            _("Month by month, cash received for instalments next to what fell due, by product."),
+            _("Bars = lease and rental receipts in the month, stacked by product group. Tick = instalments due in "
+              "the month. Label = collected ÷ due."),
+            _("Payment logs and the payment schedule."),
+            _("Click a segment to open that month's receipts for that product group."))
+        # round2-collections
+        add("C12", "collections", _("Collections by bike model"),
+            _("Which products bring in the cash."),
+            _("Instalment receipts in the selected period by product group, and each group's share of the total."),
+            _("Payment logs, with the product taken from the contract on the receipt."),
+            _("Click a row to open the receipts."),
+            _("Grouped by product group (Zembo, iQube, NIU), which is what the specification calls bike model."))
+        # round2-collections
+        add("C13", "collections", _("Collection performance by model"),
+            _("Which products' riders pay best."),
+            _("For each product group in the selected period: instalment receipts ÷ instalments due."),
+            _("Payment logs and the payment schedule."),
+            _("Click Due to open the instalments."))
+        # round2-collections
+        add("C14", "collections", _("Defaults and losses"),
+            _("The default figures, shown with collections."),
+            _("A one-line summary (default rate, arrears in default, losses in the period and year to date) above "
+              "the full defaults block, which is the same template and the same calculation as on Portfolio & "
+              "Credit Risk."),
+            _("See P13 to P21."),
+            _("Each figure opens its records."))
+        # round2-collections
+        add("C15", "collections", _("Collections against lender repayments"),
+            _("Whether rider payments cover what Green Hub pays its lenders."),
+            _("Principal repaid = debits posted on the loan accounts in Odoo (%(loans)s), per account and month for "
+              "the 12 months ending with the selected period; accounts kept in a foreign currency also show the "
+              "amount in that currency. Interest = debits on the lender interest accounts (%(interest)s). When no "
+              "interest account is set the panel says so instead of showing 0.", loans=s["loan_accounts"],
+              interest=s["interest_accounts"]),
+            _("Payment logs for the cash; Odoo Accounting for the repayments. Accounts are chosen in Dashboard settings."),
+            _("Every amount opens its journal items."),
+            _("These are repayments actually posted, not a forward schedule: Green Hub does not use Odoo's Loans app."))
+        # round2-collections
+        add("C16", "collections", _("Debt-service cash coverage"),
+            _("How many times over the instalment cash covers the lender repayments."),
+            _("Instalment cash collected in the period ÷ (principal repaid + interest paid in the period)."),
+            _("Same as C15."),
+            "",
+            _("A cash coverage figure. It is not the DSCR a lender calculates from profit."))
+        # round2-collections
+        add("C17", "collections", _("Cash collection forecast"),
+            _("How much cash to expect over the coming weeks."),
+            _("Always from today, whatever period is selected. Contractual = the open instalments falling due in "
+              "each of the next %(weeks)s weeks on active contracts. Risk-adjusted = each instalment × the share "
+              "that contracts in the same risk category actually paid of what they were due over the last %(rate)s "
+              "weeks.", weeks=s["forecast_weeks"], rate=s["rate_weeks"]),
+            _("The payment schedule, each contract's risk category and stored weekly snapshots."),
+            _("Click a bar to open the instalments due that week."),
+            _("A risk category with no history yet is counted in full, and the panel says so."))
+        # round2-collections
+        add("LOGS", "collections", _("Green Hub payment logs against Odoo payments"),
+            _("Proof that the cash on this dashboard is the same cash finance sees in Accounting."),
+            _("Left: successful incoming receipts logged by the Green Hub app. Right: posted customer payments in Odoo "
+              "for the same dates, at the amount the rider paid (gross). A pair is matched when both carry the same "
+              "payment reference, so matched pairs differ by zero. Last line: the mobile-money (MTN) charges Odoo "
+              "booked on those payments = gross − the amount that reached the bank."),
+            _("Payment logs and Odoo customer payments."),
+            _("Every number opens its records; the charges open the payments with their gross, net and charge."),
+            _("A payment dated a day apart from its log can fall on the other side of a period edge."), code="Odoo")
+        # round2-collections
+        add("F:currency", "controls", _("Currency"),
+            _("Shows every Collections amount in the lender currency."),
+            _("Converted with Odoo's own exchange rate (Accounting › Currencies) on the last day of the period; the "
+              "rate and its date are printed next to the switch. Amounts on loan accounts kept in a foreign currency "
+              "are also shown in that currency, as booked."),
+            _("Currency rates in Accounting. The lender currency is in Dashboard settings; the switch is hidden when "
+              "that currency is not set, not active, or has no rate."), code="")
+
         # ---------------------------------------------------------- filters and controls
         add("F:as of", "controls", _("As of"),
             _("The date the status figures are for."),
@@ -631,11 +702,6 @@ class GhKpiServiceGuide(models.AbstractModel):
             _("The year for the default-loss and repossession panels."),
             _("Losses run from 1 January of the chosen year to the as-of date, or to 31 December for a past year."),
             _("Odoo Accounting."), code="")
-        add("F:period", "controls", _("Period"),
-            _("The dates the figures cover."),
-            _("On Collections: this month to date, last month, or custom dates. On Budget: the month, the quarter to "
-              "date, or the year to date, each ending at the month picked under Through."),
-            "", code="")
         add("F:through", "controls", _("Through"),
             _("The last month included."),
             _("Defaults to the last completed month, so a half-finished month does not look like a shortfall."),
@@ -647,10 +713,6 @@ class GhKpiServiceGuide(models.AbstractModel):
               "income, EBITDA, net profit); costs are unchanged. An amber label marks this view, because it then "
               "differs from Odoo's P&L by design."),
             "", code="")
-        add("F:currency", "controls", _("Currency"),
-            _("Shows the Collections amounts in the lender currency."),
-            _("Converted with Odoo's exchange rate at the end of the period."),
-            _("Currency rates in Accounting. The lender currency is in Dashboard settings."), code="")
         add("F:budget (odoo)", "controls", _("Budget (Odoo)"),
             _("Which Odoo report budget fills the budget columns."),
             _("The budgets finance keeps on the Profit and Loss report."),

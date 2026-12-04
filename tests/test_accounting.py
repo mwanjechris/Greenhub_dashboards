@@ -110,7 +110,8 @@ class TestAccountingAlignment(TransactionCase):
         portfolio = self.svc.get_portfolio_dashboard()
         self.assertTrue(portfolio["defaults"]["ok"])
         self.assertAlmostEqual(portfolio["defaults"]["losses_ytd"], 50_000, places=2)
-        coll = self.svc.get_collections_dashboard()
+        # round2-collections: the lender panel follows the selected period (was: always last month)
+        coll = self.svc.get_collections_dashboard(period_type="month", ref_date=fields.Date.to_string(self.day))
         fin = coll["financing"]
         self.assertTrue(fin["ok"] and fin["has_data"])
         self.assertAlmostEqual(fin["principal"], 300_000, places=2)

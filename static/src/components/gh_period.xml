@@ -34,6 +34,13 @@
             <t t-else="">status as at <t t-esc="fmtDate(d.period.on)"/></t>
         </span>
     </t>
+    <!-- round2-collections (C1, D11): the rate behind the currency toggle. Needs d.fx (gh.kpi.service._fx_info,
+         via _fx_payload) and GhDashboardBase.fmtRate. Reusable on any dashboard. -->
+    <t t-name="greenhub_dashboards.GhFxLine">
+        <span class="gh-meta-t" style="margin-left:8px" t-if="d.fx and d.fx.available">
+            1 <t t-esc="d.fx.lender"/> = <t t-esc="d.fx.company"/> <t t-esc="fmtRate(d.fx.rate)"/> · Odoo rate of <t t-esc="fmtDate(d.fx.rate_date)"/>
+        </span>
+    </t>
     <!-- Hatched box for a panel whose period has nothing recorded. t-set="noDataKey" before calling. -->
     <t t-name="greenhub_dashboards.GhNoData">
         <div class="empty" t-if="noData(noDataKey)"><b>No data recorded for this period</b><t t-esc="noData(noDataKey)"/></div>

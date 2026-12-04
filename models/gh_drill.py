@@ -330,3 +330,42 @@ class GhKpiServiceDrill(models.AbstractModel):
     def _drill_available_vehicles(self, on=None, product_group_id=None, label=None):
         fleet = self._fleet(self._d(on) or self._today(), product_group_id or None)
         return self._window_action("fleet.vehicle", fleet["unassigned"]["domain"][0][2], label or _("Available vehicles"))
+
+    # ------------------------------------------------------------------ round2-collections
+    def _drill_rate(self, part="contracts", period_type="month", ref_date=None, date_from=None, date_to=None,
+                    product_group_id=None, label=None):
+        """C08 for the selected period: the contracts in the rate, their instalment receipts (numerator) or their
+        instalments due (denominator). Same rebuild as _rates_for_period, so the lists sum to the figures."""
+        period = self._resolve_period(period_type, ref_date, date_from, date_to)
+        ids, _end = self._rate_contract_ids(period, product_group_id or None)
+        ids = ids or []
+        start, on = period["_start"], period["_on"]
+        if part == "receipts":
+            from datetime import datetime, time
+            classify = self.env["gh.payment.category.rule"]._classifier()
+            logs = self.env["payment.log"].sudo().search([
+                ("status", "=", "success"), ("contract_id", "in", ids),
+                ("attempt_date", ">=", datetime.combine(start, time.min)),
+                ("attempt_date", "<=", datetime.combine(on, time.max))])
+            logs = logs.filtered(lambda l: classify(l) in INSTALMENT_CATEGORIES)
+            return self._window_action("payment.log", logs.ids, label or _("Instalment receipts in the rate"))
+        if part == "dues":
+            lines = self.env["payment.schedule"].sudo().search([
+                ("contract_id", "in", ids), ("due_date", ">=", start), ("due_date", "<=", on), ("state", "!=", "cancelled")])
+            return self._window_action("payment.schedule", lines.ids, label or _("Instalments due in the rate"))
+        return self._window_action("rider.contract", ids, label or _("Contracts in the rate"))
+
+    def _drill_charges(self, date_from=None, date_to=None, label=None):
+        """Odoo customer payments carrying a mobile-money charge (gross − company-currency amount, D13)."""
+        payments = self._payment_charges(self._odoo_payments(self._d(date_from), self._d(date_to)))
+        return self._window_action("account.payment", payments.ids, label or _("Mobile-money charges booked in Odoo"),
+                                   views=[[self._drill_view("Greenhub_dashboards.view_gh_payment_charge_list"), "list"],
+                                          [False, "form"]])
+
+    def _drill_new_defaults(self, date_from=None, date_to=None, product_group_id=None, label=None):
+        """Contracts that entered default (default-tracking log) in the dates: the 'new defaults' figures."""
+        ids = set(self.env["default.tracking"].sudo().search(
+            [("date", ">=", self._d(date_from)), ("date", "<=", self._d(date_to))]).mapped("contract_id").ids)
+        if product_group_id:
+            ids &= set(self._contracts_of_group(product_group_id, [("id", "in", list(ids))]).ids)
+        return self._window_action("rider.contract", ids, label or _("New defaults"))

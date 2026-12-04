@@ -11,10 +11,11 @@ only reads it.
 | Budget column, approved budget, forecast | Odoo report budgets (`account.report.budget`), the same budgets finance uses in the P&L Budget filter | Finance |
 | Analytic budgets panel | Odoo Budgets app (`budget.analytic` / `budget.line`): planned, theoretical, achieved, % as Odoo computes them | Finance |
 | Default losses | Posted journal items on the write-off ledger(s) picked in settings (live: 601058 Lease Default, used by the WROFF journal) | Finance posts the write-offs |
-| Lender repayments (C15/C16) | Debits on the loan liability accounts and lender interest accounts picked in settings | Finance |
-| Loss / revenue % | Default losses ÷ Revenue line of Odoo's P&L | — |
-| Foreign currency | Odoo exchange rates | Finance |
-| Cash collections (C01–C13) | GreenHub payment logs (the app's transactions), shown side by side with Odoo customer payments for the same dates; matched on `payment_reference` (or `payment.log.payment_id` when filled) | GreenHub app / finance |
+| Lender repayments (C15/C16) | Debits on the loan liability accounts and lender interest accounts picked in settings; 12 months per account, plus `amount_currency` for loan accounts kept in a foreign currency. Upgrade to 19.0.1.5.0 adds every liability account in the same account group (or first four code digits) as the picked ones and logs them (round 2, D14). No interest account set = the panel says so, never 0 | Finance |
+| Loss / revenue % | Default losses ÷ Revenue line of Odoo's P&L (recognised revenue, not cash; monthly history on the shared defaults block, D15) | — |
+| Foreign currency | Odoo exchange rates: `res.currency._convert` at the last day of the selected period (`gh.kpi.service._fx_info`); the rate and its date are printed next to the switch. No rate = no switch (never 1:1) (round 2, D11) | Finance |
+| Mobile-money charges | Gross `account.payment.amount` − company-currency amount (`amount_company_currency_signed`) of the same payments; the logs are compared with the gross, so matched pairs differ by zero (round 2, D13). Checked on the 24 Nov live copy: 1–24 Nov 2026, 1,300 payments, gross 51,903,541, net 51,384,536, charge 519,005 = the gap the client saw | Finance (greenhub `bank_charge_amount`) |
+| Cash collections (C01–C13) | Lease collections are net of late fees settled inside the receipts (Odoo reconciliations with penalty invoices), which join the Late fees row (round 2, D12). GreenHub payment logs (the app's transactions), shown side by side with Odoo customer payments for the same dates; matched on `payment_reference` (or `payment.log.payment_id` when filled) | GreenHub app / finance |
 
 Not accounting (kept in the dashboard module): arrears, PAR and risk bands
 (from GreenHub instalment schedules), rider/fleet KPIs, and operational targets
