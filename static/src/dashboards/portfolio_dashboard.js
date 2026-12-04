@@ -12,16 +12,12 @@ export class PortfolioDashboard extends GhDashboardBase {
     heroHelp = "P02";
 
     initialState() {
-        return { asOf: false, year: false, range: "26w", lossGrain: "month" };
+        return { range: "26w", lossGrain: "month" };
     }
 
     params() {
         return { product_group_id: this.state.productGroupId || false, grain: this.state.grain,
-                 as_of: this.state.asOf || false, year: this.state.year || false, range_key: this.state.range };
-    }
-
-    onAsOf(ev) {
-        this.set("asOf", ev.target.value || false);
+                 range_key: this.state.range, ...this.periodParams() };
     }
 
     riskColor(key) {

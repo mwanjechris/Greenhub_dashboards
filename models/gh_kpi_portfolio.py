@@ -56,9 +56,10 @@ class GhKpiServicePortfolio(models.AbstractModel):
         lim = config._band_limits()
         unit = "×" if config.risk_band_basis == "instalments" else " UGX"
         fmt = (lambda v: f"{v:g}{unit}") if unit == "×" else (lambda v: f"{v:,.0f}{unit}")
+        first = (lambda v: "0.0001×") if unit == "×" else (lambda v: "1 UGX")
         return {
-            "ahead": _("Payment status Ahead"), "ontrack": _("On track, or behind ≤ %s", fmt(lim[0])),
-            "norisk": f"{fmt(lim[0])} – {fmt(lim[1])}", "low": f"{fmt(lim[1])} – {fmt(lim[2])}",
+            "ahead": _("Zero arrears, payment status Ahead"), "ontrack": _("Zero arrears"),
+            "norisk": f"{first(0)} – {fmt(lim[1])}", "low": f"{fmt(lim[1])} – {fmt(lim[2])}",
             "atrisk": f"{fmt(lim[2])} – {fmt(lim[3])}", "high": f"{fmt(lim[3])} – {fmt(lim[4])}",
             "critical": _("> %s, not in default", fmt(lim[4])), "default": _("In default (see definition)"),
         }, {
@@ -93,6 +94,8 @@ class GhKpiServicePortfolio(models.AbstractModel):
             "credit": {"value": sum(r["credit"] for r in credit_rows), "count": len(credit_rows),
                        "domain": [("id", "in", [r["contract_id"] for r in credit_rows])]},
             "perfect": {"value": len(perfect), "pct": self._pct(len(perfect), n), "domain": [("id", "in", perfect)]},
+            "zero_arrears": {"value": sum(1 for r in active if r["arrears"] <= 0.005),
+                             "domain": [("id", "in", [r["contract_id"] for r in active if r["arrears"] <= 0.005])]},
             "ahead_ontrack": {"value": risk["ahead"] + risk["ontrack"], "pct": self._pct(risk["ahead"] + risk["ontrack"], n),
                               "domain": [("id", "in", by("risk_category", ("ahead", "ontrack")))]},
             "behind": {"value": sum(risk[k] for k in ("norisk", "low", "atrisk", "high")),
@@ -317,41 +320,66 @@ class GhKpiServicePortfolio(models.AbstractModel):
              "message": _("Risk categories sum to %(s)s of %(n)s active contracts", s=sum(r["count"] for r in core["risk"]), n=n)},
             {"code": "P12", "ok": sum(r["count"] for r in core["par"]) == n,
              "message": _("PAR buckets sum to %(s)s of %(n)s active contracts", s=sum(r["count"] for r in core["par"]), n=n)},
+            {"code": "PAR0", "ok": next(r["count"] for r in core["par"] if r["key"] == "par0") == core["zero_arrears"]["value"],
+             "message": _("PAR0 (%(p)s contracts with nothing overdue) equals contracts with zero arrears (%(z)s)",
+                          p=next(r["count"] for r in core["par"] if r["key"] == "par0"), z=core["zero_arrears"]["value"])},
+            {"code": "AO", "ok": core["ahead_ontrack"]["value"] == core["zero_arrears"]["value"],
+             "message": _("Ahead + On track (%(a)s) equals contracts with zero arrears (%(z)s)",
+                          a=core["ahead_ontrack"]["value"], z=core["zero_arrears"]["value"])},
             {"code": "P01", "ok": riders_total is None or n >= riders_total,
              "message": _("%(n)s contracts vs %(r)s active riders on Riders & Customers", n=n, r=riders_total)},
         ]
 
     @api.model
-    def get_portfolio_dashboard(self, product_group_id=None, grain="week", as_of=False, year=None, range_key="26w"):
+    def get_portfolio_dashboard(self, product_group_id=None, grain="week", as_of=False, year=None, range_key="26w",
+                                period_type=False, ref_date=False, date_from=False, date_to=False):
+        """Portfolio payload for the selected period (decision D18): status figures at the period end, read live
+        while the period is running and from a recorded snapshot for a past period; a past period with nothing
+        recorded says so instead of showing today's figures. `as_of` (old week picker) still works."""
         self._check_access()
-        on, historic = self._as_of(as_of)
+        if as_of and not period_type:
+            period_type, ref_date = "week", as_of
+        period = self._resolve_period(period_type, ref_date, date_from, date_to)
         recorded = self._arrears_ends("week")
-        if historic and on not in recorded:
-            on, historic = self._today(), False
+        on, historic = period["_on"], period["historic"]
+        snap_end = None
+        if historic:
+            inside = [d for d in recorded if period["_start"] <= d <= period["_end"]]
+            snap_end = inside[-1] if inside else None
+            on = snap_end or period["_end"]
         product_group_id = product_group_id or None
-        year = int(year or on.year)
-        rows = self._portfolio_rows(on, historic, product_group_id)
-        core = self._panel(self._portfolio_core, rows)
+        year = int(year or period["_end"].year)
+        no_status = historic and not snap_end
+        rows = [] if no_status else self._portfolio_rows(on, historic, product_group_id)
+        if no_status:
+            core = self._no_data(period, _("arrears and risk are recorded weekly from %s",
+                                         recorded[0].strftime("%d %b %Y")) if recorded else _("no arrears recorded yet"))
+        else:
+            core = self._panel(self._portfolio_core, rows)
         riders = len({r["rider_id"] for r in rows if r["is_active"] and r["rider_id"]})
-        date_from = self._range_start(range_key, grain, on)
+        trend_from = self._range_start(range_key, grain, period["_on"]) if not historic else min(
+            period["_start"], self._range_start(range_key, grain, period["_end"]))
         last_snapshot = self.env["gh.kpi.snapshot"].sudo().search(
             [("company_id", "=", self.env.company.id)], order="period_end desc", limit=1)
         return {
-            "as_of": fields.Date.to_string(on), "historic": historic,
-            "as_of_options": [fields.Date.to_string(d) for d in reversed(recorded[-26:])],
+            "as_of": fields.Date.to_string(on), "historic": historic, "period": self._period_payload(period),
+            "status_date": fields.Date.to_string(on) if not no_status else False,
+            "as_of_options": [fields.Date.to_string(d) for d in reversed(recorded)],
             "arrears_history_from": recorded[0].strftime("%d %b %Y") if recorded else False,
             "computed_at": fields.Datetime.to_string(fields.Datetime.now()), "company": self.env.company.name,
             "currency": self.env.company.currency_id.name,
             "product_groups": self._group_payload(self.env["gh.product.group"].sudo().search([])),
-            "years": sorted({on.year, on.year - 1}, reverse=True), "year": year,
+            "years": list(range(self._today().year, self.env["gh.dashboard.config"]._get_config().history_start.year - 2, -1)),
+            "year": year,
             "last_snapshot": fields.Date.to_string(last_snapshot.period_end) if last_snapshot else False,
             "band_basis": self.env["gh.dashboard.config"]._get_config().risk_band_basis,
             "core": core,
-            "defaults": self._panel(self._default_block, on, rows, year),
+            "defaults": self._panel(self._default_block, on, rows, year) if not no_status else self._no_data(period),
             "repossessions": self._panel(self._repossessions, year, product_group_id, on),
             "default_trend": self._panel(lambda: {"rows": self._default_trend("month", date(year, 1, 1), on)}),
             "recovery": self._panel(lambda: {"rows": self._recovery(on)}),
-            "trends": self._panel(self._portfolio_trends, grain, date_from, on, product_group_id),
+            "trends": self._panel(self._portfolio_trends, grain, trend_from, period["_on"] if not historic else period["_end"],
+                                  product_group_id),
             "checks": self._portfolio_checks(core, riders) if core.get("ok") else [],
             "is_manager": self.env.user.has_group("Greenhub_dashboards.group_gh_dashboard_manager"),
         }

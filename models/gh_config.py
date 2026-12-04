@@ -45,8 +45,9 @@ class GhDashboardConfig(models.Model):
     # ---- Portfolio & credit risk (spec 4.3) ----
     risk_band_basis = fields.Selection(
         [("instalments", "Multiples of the contract's weekly instalment"), ("ugx", "Fixed UGX amounts")],
-        default="instalments", required=True,
-        help="Instalment multiples reproduce today's UGX bands for a Zembo contract (78,940 a week) and scale "
+        default="ugx", required=True,
+        help="Decision D2 (4 Dec 2026): fixed UGX limits, the same for every product, as in Green Hub's own "
+             "dashboard. Instalment multiples reproduce today's UGX bands for a Zembo contract (78,940 a week) and scale "
              "for iQube/NIU. Four decimals: the brief's rounded 0.38 / 0.95 put 30,000 and 75,000 in the wrong band.",
     )
     band_ontrack = fields.Float("On track up to", default=0.1267, digits=(16, 4))

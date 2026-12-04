@@ -10,12 +10,12 @@
                 <group>
                     <group string="Risk bands (portfolio)">
                         <field name="risk_band_basis"/>
-                        <field name="band_ontrack" invisible="risk_band_basis != 'instalments'"/>
+                        <field name="band_ontrack" invisible="1"/>
                         <field name="band_norisk" invisible="risk_band_basis != 'instalments'"/>
                         <field name="band_low" invisible="risk_band_basis != 'instalments'"/>
                         <field name="band_atrisk" invisible="risk_band_basis != 'instalments'"/>
                         <field name="band_high" invisible="risk_band_basis != 'instalments'"/>
-                        <field name="band_ugx_ontrack" invisible="risk_band_basis != 'ugx'"/>
+                        <field name="band_ugx_ontrack" invisible="1"/>
                         <field name="band_ugx_norisk" invisible="risk_band_basis != 'ugx'"/>
                         <field name="band_ugx_low" invisible="risk_band_basis != 'ugx'"/>
                         <field name="band_ugx_atrisk" invisible="risk_band_basis != 'ugx'"/>

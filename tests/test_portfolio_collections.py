@@ -23,20 +23,65 @@ class TestPortfolioCollections(TransactionCase):
 
     # ---------------------------------------------------------------- classification
     def test_risk_bands_instalment_multiples(self):
+        """Decision D1 (4 Dec 2026): On track = zero arrears only; any arrears is at least No risk."""
         risk = lambda ps, arrears, inst=78940, dflt=False: self.history._risk_category(ps, arrears, inst, dflt, self.config)
         self.assertEqual(risk("ahead", 0), "ahead")
-        self.assertEqual(risk("ontrack", 50000), "ontrack", "payment status On track wins")
-        self.assertEqual(risk("behind", 10000), "ontrack", "<= 0.127 x 78,940 = 10,025")
+        self.assertEqual(risk("ontrack", 0), "ontrack")
+        self.assertEqual(risk("behind", 0), "ontrack", "zero arrears is On track whatever the payment status")
+        self.assertEqual(risk("ontrack", 5000), "norisk", "payment status On track no longer hides arrears")
+        self.assertEqual(risk("ahead", 5000), "norisk", "Ahead with arrears is not Ahead")
+        self.assertEqual(risk("behind", 10000), "norisk", "the old 10,000 On track sliver is now No risk")
         self.assertEqual(risk("behind", 30000), "norisk")
         self.assertEqual(risk("behind", 75000), "low")
         self.assertEqual(risk("behind", 100000), "atrisk")
         self.assertEqual(risk("behind", 160000), "high")
-        self.assertEqual(risk("behind", 236820), "critical", "the spreadsheet's gap above 236,820 now lands in Critical")
-        self.assertEqual(risk("behind", 999999), "critical")
+        self.assertEqual(risk("behind", 236820), "critical")
         self.assertEqual(risk("behind", 999999, dflt=True), "default")
-        # an iQube instalment scales the same bands
-        self.assertEqual(risk("behind", 20000, inst=200000), "ontrack")
         self.assertEqual(risk("behind", 30000, inst=200000), "norisk")
+
+    def test_risk_bands_ugx(self):
+        """Decision D2: fixed UGX limits, the same for every product."""
+        self.config.write({"risk_band_basis": "ugx", "band_ugx_norisk": 30000, "band_ugx_low": 75000,
+                           "band_ugx_atrisk": 100000, "band_ugx_high": 160000})
+        risk = lambda arrears, inst: self.history._risk_category("behind", arrears, inst, False, self.config)
+        for inst in (78940, 200000):
+            self.assertEqual([risk(1, inst), risk(30000, inst), risk(30001, inst), risk(75000, inst), risk(100000, inst),
+                              risk(160000, inst), risk(160001, inst)],
+                             ["norisk", "norisk", "low", "low", "atrisk", "high", "critical"])
+        self.assertEqual(self.env["gh.dashboard.config"]._fields["risk_band_basis"].default(self.config), "ugx")
+
+    def test_recompute_risk_categories(self):
+        rider = self.env["rider"].create({"first_name": "R", "last_name": "Recompute"})
+        c = self.env["rider.contract"].create({"rider_id": rider.id})
+        end = self.today - timedelta(days=self.today.weekday() + 1)
+        snap = self.env["gh.contract.snapshot"].create({
+            "period_type": "week", "period_end": end, "contract_id": c.id, "is_active": True, "arrears": 5000.0,
+            "instalment": 78940.0, "payment_state": "ontrack", "risk_category": "ontrack", "source": "manual"})
+        kpi = self.env["gh.kpi.snapshot"].create({"period_type": "week", "period_start": end - timedelta(days=6),
+                                                  "period_end": end, "metric_code": "P11", "dim_key": "risk:norisk",
+                                                  "value_count": 0, "source": "manual"})
+        self.history._recompute_risk_categories()
+        self.assertEqual(snap.risk_category, "norisk")
+        self.assertGreaterEqual(kpi.value_count, 1)
+
+    def test_period_resolution(self):
+        svc = self.env["gh.kpi.service"]
+        p = svc._resolve_period("week", "2026-11-26")
+        self.assertEqual((p["from"], p["to"]), ("2026-11-23", "2026-11-29"))
+        p = svc._resolve_period("quarter", "2026-11-26")
+        self.assertEqual((p["from"], p["to"], p["label"]), ("2026-10-01", "2026-12-31", "Q4 2026"))
+        p = svc._resolve_period("year", "2025-03-03")
+        self.assertTrue(p["historic"])
+        self.assertEqual(p["next_ref"], "2026-01-01")
+        p = svc._resolve_period("custom", False, "2026-02-10", "2026-01-05")
+        self.assertEqual((p["from"], p["to"]), ("2026-01-05", "2026-02-10"))
+
+    def test_past_period_without_snapshot_says_no_data(self):
+        """Decision D18: year 2025 never shows today's figures."""
+        data = self.env["gh.kpi.service"].get_portfolio_dashboard(period_type="year", ref_date="2025-06-01")
+        self.assertTrue(data["period"]["historic"])
+        self.assertEqual(data["core"].get("error"), "no_data")
+        self.assertIn("2025", data["core"]["message"])
 
     def test_par_buckets(self):
         par = lambda dpd: self.history._par_bucket(dpd, self.config)

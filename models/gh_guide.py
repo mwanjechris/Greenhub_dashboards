@@ -225,7 +225,9 @@ class GhKpiServiceGuide(models.AbstractModel):
             _("Opens the contracts holding credit."))
         add("P06", "portfolio", _("Ahead and on track"),
             _("Contracts with nothing to worry about."),
-            _("Active contracts in the risk categories Ahead and On track, and their share of all active contracts."),
+            _("Active contracts in the risk categories Ahead and On track, and their share of all active contracts. "
+              "Both hold only contracts with zero arrears, so this equals \"zero arrears\" shown under the figure "
+              "(a check in the filter bar confirms it)."),
             _("The risk category of each contract. See Portfolio risk distribution (P11) for the rules."),
             _("Opens those contracts."))
         add("P07", "portfolio", _("Behind"),
@@ -252,13 +254,12 @@ class GhKpiServiceGuide(models.AbstractModel):
             _("Opens those contracts."))
         add("P11", "portfolio", _("Portfolio risk distribution"),
             _("Every active contract sorted into eight levels of risk, from Ahead to Default."),
-            _("Read in this order. Default: the contract is in default. Ahead: payment status is Ahead. On track: no "
-              "arrears, or payment status is On track. Otherwise the size of the arrears decides, measured in "
-              "%(basis)s: On track up to %(b0)s, No risk up to %(b1)s, Low risk up to %(b2)s, At risk up to %(b3)s, "
-              "High risk up to %(b4)s, Critical above that. The bar and table must add up to Active contracts. "
-              "When the limits are instalment multiples, the table under the bands gives the same limits in money for "
-              "each product's usual weekly instalment.",
-              basis=s["basis"], b0=s["bands"][0], b1=s["bands"][1], b2=s["bands"][2], b3=s["bands"][3], b4=s["bands"][4]),
+            _("Read in this order. Default: the contract is in default. Ahead: zero arrears and payment status Ahead. "
+              "On track: zero arrears. Any arrears at all, however small, is at least No risk; the size of the "
+              "arrears decides, measured in %(basis)s: No risk up to %(b1)s, Low risk up to %(b2)s, At risk up to "
+              "%(b3)s, High risk up to %(b4)s, Critical above that. The bar and table must add up to Active "
+              "contracts.",
+              basis=s["basis"], b1=s["bands"][1], b2=s["bands"][2], b3=s["bands"][3], b4=s["bands"][4]),
             _("Payment status and arrears on each contract. The limits are in Dashboard settings."),
             _("Click a segment or a row to open the contracts in that category."))
         add("P12", "portfolio", _("Portfolio at risk (PAR)"),
@@ -266,7 +267,9 @@ class GhKpiServiceGuide(models.AbstractModel):
             _("Days past due = days since the due date of the oldest instalment that is still unpaid. "
               "PAR0 = not late. PAR7 = 1 to %(p1)s days. PAR14 = %(p1n)s to %(p2)s. PAR21 = %(p2n)s to %(p3)s. "
               "PAR28 = %(p3n)s days or more. The table also shows the arrears held in each bucket. The buckets "
-              "must add up to Active contracts.",
+              "must add up to Active contracts, and PAR0 must equal the contracts with zero arrears (a check in the "
+              "filter bar confirms both). PAR counts days to today, so on a copy of the database that no longer "
+              "receives payments PAR0 shrinks every day.",
               p1=s["par_1"], p1n=s["par_1n"], p2=s["par_2"], p2n=s["par_2n"], p3=s["par_3"], p3n=s["par_3n"]),
             _("Due dates and states on the payment schedule. The day limits are in Dashboard settings."),
             _("Click a segment or a row to open the contracts in that bucket."),
@@ -631,11 +634,6 @@ class GhKpiServiceGuide(models.AbstractModel):
             _("The year for the default-loss and repossession panels."),
             _("Losses run from 1 January of the chosen year to the as-of date, or to 31 December for a past year."),
             _("Odoo Accounting."), code="")
-        add("F:period", "controls", _("Period"),
-            _("The dates the figures cover."),
-            _("On Collections: this month to date, last month, or custom dates. On Budget: the month, the quarter to "
-              "date, or the year to date, each ending at the month picked under Through."),
-            "", code="")
         add("F:through", "controls", _("Through"),
             _("The last month included."),
             _("Defaults to the last completed month, so a half-finished month does not look like a shortfall."),

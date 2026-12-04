@@ -72,15 +72,17 @@ class GhHistoryService(models.AbstractModel):
         return amount or 0.0
 
     def _risk_category(self, payment_state, arrears, instalment, in_default, config):
+        """Decision D1 (4 Dec 2026): Ahead and On track hold only contracts with zero arrears, so
+        Ahead + On track = contracts with nothing overdue. Any arrears, however small, is at least No risk.
+        The first configured limit (old "On track up to") is no longer used: No risk runs from 1 to the
+        second limit."""
         if in_default:
             return "default"
-        if payment_state == "ahead":
-            return "ahead"
-        if arrears <= 0.005 or payment_state == "ontrack":
-            return "ontrack"
-        limits = config._band_limits()
+        if arrears <= 0.005:
+            return "ahead" if payment_state == "ahead" else "ontrack"
+        limits = config._band_limits()[1:]
         measure = arrears if config.risk_band_basis == "ugx" else (arrears / instalment if instalment else float("inf"))
-        for limit, category in zip(limits, ["ontrack", "norisk", "low", "atrisk", "high"]):
+        for limit, category in zip(limits, ["norisk", "low", "atrisk", "high"]):
             if measure <= limit:
                 return category
         return "critical"
@@ -372,6 +374,30 @@ class GhHistoryService(models.AbstractModel):
                      for r in rows])
         self.env["gh.kpi.snapshot"]._upsert(company, period_type, period_start(period_type, end), end, kpi_rows, source)
         return True
+
+    @api.model
+    def _recompute_risk_categories(self):
+        """Re-apply the current risk rule (bands, basis) to every stored contract snapshot and its P11 counts.
+        Used when the rule changes (decisions D1/D2, 4 Dec 2026), so history and today use one definition."""
+        config = self._config()
+        Snap = self.env["gh.contract.snapshot"].sudo()
+        KpiSnap = self.env["gh.kpi.snapshot"].sudo()
+        changed = 0
+        per_period = defaultdict(Counter)
+        for snap in Snap.search([]):
+            cat = self._risk_category(snap.payment_state, snap.arrears or 0.0, snap.instalment or 0.0,
+                                      snap.in_default, config)
+            if cat != snap.risk_category:
+                snap.risk_category = cat
+                changed += 1
+            if snap.is_active:
+                per_period[(snap.company_id.id, snap.period_type, snap.period_end)][cat] += 1
+        for (company_id, period_type, end), counts in per_period.items():
+            for kpi in KpiSnap.search([("company_id", "=", company_id), ("period_type", "=", period_type),
+                                       ("period_end", "=", end), ("metric_code", "=", "P11")]):
+                kpi.value_count = counts.get((kpi.dim_key or ":").split(":", 1)[1], 0)
+        _logger.info("Green Hub: risk category re-applied, %s contract snapshots changed", changed)
+        return changed
 
     @api.model
     def _snapshot_live(self, period_type, on, source="cron"):
