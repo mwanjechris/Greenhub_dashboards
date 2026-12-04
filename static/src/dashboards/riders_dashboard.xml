@@ -18,7 +18,8 @@
         <div class="gh-eyebrow"><t t-esc="d.company"/> · Green Hub</div>
         <h1 class="gh-title">Riders &amp; Customers</h1>
         <div class="gh-meta">
-          <span class="gh-pill"><span class="gh-dot"/>Live status · trends from weekly snapshots</span>
+          <span class="gh-pill"><span class="gh-dot"/><t t-if="d.historic">Past period · status from snapshots</t><t t-else="">Live status</t> · trends from weekly snapshots</span>
+          <t t-call="greenhub_dashboards.GhPeriodLine"/>
           <span class="gh-meta-t">Read at <t t-esc="readAt"/> ·
             <t t-if="d.last_snapshot">last snapshot <t t-esc="fmtDate(d.last_snapshot)"/></t>
             <t t-else="">no snapshots yet</t>
@@ -30,20 +31,13 @@
         <div class="gh-logo">GREENHUB<small>DRIVING PROGRESS</small></div>
         <div class="gh-hero-l">Active riders</div>
         <div class="gh-hero-n lnk" t-on-click="() => this.open('rider', d.core.active_riders.domain, 'Active riders')" t-esc="fmtInt(d.core.active_riders.value)"/>
-        <div class="gh-hero-c">Distinct riders on a Running or Paused contract today.</div>
+        <div class="gh-hero-c">Distinct riders on a Running or Paused contract <t t-if="d.historic">on <t t-esc="fmtDate(d.as_of)"/></t><t t-else="">today</t>.</div>
       </div>
     </div>
 
     <!-- filters -->
     <div class="gh-filters">
-      <div class="gh-f">As of
-        <select class="gh-select" t-on-change="onAsOf">
-          <option value="" t-att-selected="!state.asOf">Today (live)</option>
-          <t t-foreach="d.as_of_options" t-as="opt" t-key="opt">
-            <option t-att-value="opt" t-att-selected="state.asOf === opt">Week ending <t t-esc="fmtDate(opt)"/></option>
-          </t>
-        </select>
-      </div>
+      <t t-call="greenhub_dashboards.GhPeriodBar"/>
       <div class="gh-f">Trend
         <span class="gh-seg">
           <button t-att-class="state.grain === 'week' ? 'on' : ''" t-on-click="() => this.set('grain', 'week')">Week</button>
@@ -55,6 +49,7 @@
           <button t-att-class="state.range === '26w' ? 'on' : ''" t-on-click="() => this.set('range', '26w')"><t t-if="state.grain === 'week'">26 wks</t><t t-else="">6 mo</t></button>
           <button t-att-class="state.range === 'ytd' ? 'on' : ''" t-on-click="() => this.set('range', 'ytd')">YTD</button>
           <button t-att-class="state.range === '12m' ? 'on' : ''" t-on-click="() => this.set('range', '12m')">12 mo</button>
+          <button t-att-class="state.range === 'all' ? 'on' : ''" t-on-click="() => this.set('range', 'all')">All</button>
         </span>
       </div>
       <div class="gh-f">Product
@@ -66,6 +61,7 @@
         </span>
       </div>
       <div class="gh-checks">
+        <button class="gh-codes-toggle gh-download" data-gh-help="F:download" title="Active contracts with arrears, late fees, credit, days past due, risk and PAR (xlsx)" t-on-click="() => this.downloadContracts()">⤓ Download contract list</button>
         <button t-on-click="() => { this.state.showChecks = !this.state.showChecks; }">
           <t t-if="checksFailed.length"><span class="bad">⚠</span> <t t-esc="checksFailed.length"/> of <t t-esc="d.checks.length"/> reconciliation checks fail</t>
           <t t-else=""><span class="ok">✓</span> <t t-esc="d.checks.length"/> of <t t-esc="d.checks.length"/> reconciliation checks pass</t>
@@ -83,12 +79,14 @@
 
     <div class="gh-body">
       <div class="gh-panel-error" t-if="d.historic" style="background:#F5EBDA;color:#8A5A12">
-        Showing the week ending <t t-esc="fmtDate(d.as_of)"/> from snapshots. Fleet, licence and accident panels are live-only and hidden.
+        <t t-esc="d.period.label"/> is over: status figures are read from the snapshot of <t t-if="d.snapshot_end"><t t-esc="fmtDate(d.snapshot_end)"/></t><t t-else="">… none recorded in this period</t>.
+        New customers, exits, accidents and incidents are counted over the period's dates. The vehicle distribution and licences are kept live only.
       </div>
       <!-- riders at a glance -->
       <div>
         <h2 class="gh-h2">Riders at a glance</h2>
-        <div class="gh-panel-error" t-if="!ok('core')">Rider KPIs failed: <t t-esc="d.core.error"/></div>
+        <t t-if="noData('core')"><t t-set="noDataKey" t-value="'core'"/><t t-call="greenhub_dashboards.GhNoData"/></t>
+        <div class="gh-panel-error" t-elif="!ok('core')">Rider KPIs failed: <t t-esc="d.core.error"/></div>
         <div class="gh-score" t-else="">
           <div class="gh-cl" style="flex:4 1 0">
             <div class="gh-cl-l">Riders</div>
@@ -123,39 +121,78 @@
             </div>
           </div>
           <div class="gh-cl" style="flex:2 1 0" t-if="ok('fleet')">
-            <div class="gh-cl-l">Fleet</div>
+            <div class="gh-cl-l">Fleet<t t-if="!d.fleet.live"> · snapshot <t t-esc="fmtDate(d.fleet.snapshot_end)"/></t></div>
             <div class="gh-tiles" style="grid-template-columns:repeat(2,minmax(0,1fr))">
-              <button class="gh-tile" t-on-click="() => this.open('fleet.vehicle', d.fleet.unassigned.domain, 'Unassigned e-bodas')">
+              <button class="gh-tile" t-on-click="() => this.fig(d.fleet.unassigned, 'fleet.vehicle', 'Unassigned e-bodas')">
                 <span class="kc">R06</span>
                 <div class="gh-tile-l">Unassigned e-bodas</div>
                 <div class="gh-tile-n warn" t-esc="fmtInt(d.fleet.unassigned.value)"/>
-                <div class="gh-tile-q"><b t-esc="fmtPct(d.fleet.unassigned.pct)"/> of <t t-esc="d.fleet.fleet_total"/> fleet · <span class="lnk" t-on-click.stop="() => this.open('fleet.vehicle', d.fleet.unassigned.new_domain, 'Unassigned, never contracted')"><t t-esc="d.fleet.unassigned.new"/> new</span>, <span class="lnk" t-on-click.stop="() => this.open('fleet.vehicle', d.fleet.unassigned.refi_domain, 'Unassigned, re-financing')"><t t-esc="d.fleet.unassigned.refinancing"/> re-financing</span></div>
+                <div class="gh-tile-q"><b t-esc="fmtPct(d.fleet.unassigned.pct)"/> of <t t-esc="d.fleet.fleet_total === null ? '?' : d.fleet.fleet_total"/> fleet ·
+                  <t t-if="d.fleet.live"><span class="lnk" t-on-click.stop="() => this.open('fleet.vehicle', d.fleet.unassigned.new_domain, 'Unassigned, never contracted')"><t t-esc="d.fleet.unassigned.new"/> new</span>, <span class="lnk" t-on-click.stop="() => this.open('fleet.vehicle', d.fleet.unassigned.refi_domain, 'Unassigned, re-financing')"><t t-esc="d.fleet.unassigned.refinancing"/> re-financing</span></t>
+                  <t t-else=""><t t-esc="d.fleet.unassigned.new"/> new, <t t-esc="d.fleet.unassigned.refinancing"/> re-financing</t></div>
               </button>
-              <button class="gh-tile" t-on-click="() => this.open('fleet.vehicle', d.fleet.on_contract.domain, 'Vehicles on contract')">
+              <button class="gh-tile" t-on-click="() => this.fig(d.fleet.on_contract, 'fleet.vehicle', 'Vehicles on contract')">
                 <span class="kc">R07</span>
                 <div class="gh-tile-l">On contract</div>
-                <div class="gh-tile-n" t-esc="fmtInt(d.fleet.on_contract.value)"/>
-                <div class="gh-tile-q"><b t-esc="fmtPct(d.fleet.on_contract.pct)"/> of <t t-esc="d.fleet.fleet_total"/> fleet<t t-if="d.fleet.test_excluded"> (excl. <t t-esc="d.fleet.test_excluded"/> test bikes)</t></div>
+                <div class="gh-tile-n" t-esc="d.fleet.on_contract.value === null ? '—' : fmtInt(d.fleet.on_contract.value)"/>
+                <div class="gh-tile-q"><b t-esc="fmtPct(d.fleet.on_contract.pct)"/> of <t t-esc="d.fleet.fleet_total === null ? '?' : d.fleet.fleet_total"/> fleet<t t-if="d.fleet.test_excluded"> (excl. <t t-esc="d.fleet.test_excluded"/> test bikes)</t></div>
               </button>
             </div>
           </div>
-          <div class="gh-cl" style="flex:2 1 0" t-if="ok('safety')">
-            <div class="gh-cl-l">Compliance &amp; safety</div>
-            <div class="gh-tiles" style="grid-template-columns:repeat(2,minmax(0,1fr))">
-              <button class="gh-tile" t-on-click="() => this.open('rider', this.licenceCount('expiring').domain, 'Licences expiring soon')">
-                <span class="kc">R18</span>
-                <div class="gh-tile-l">Licence expiring ≤ <t t-esc="d.safety.licences.notice_days"/> d</div>
-                <div class="gh-tile-n warn" t-esc="fmtInt(licenceCount('expiring').count)"/>
-                <div class="gh-tile-q"><span class="lnk" t-on-click.stop="() => this.open('rider', this.licenceCount('expired').domain, 'Licences expired')"><t t-esc="licenceCount('expired').count"/> expired</span> · <span class="lnk" t-on-click.stop="() => this.open('rider', [['id', 'in', this.licenceCount('none').domain[0][2].concat(this.licenceCount('unknown').domain[0][2])]], 'No licence or no end date')"><t t-esc="licenceCount('none').count + licenceCount('unknown').count"/> none or no end date</span></div>
-              </button>
+          <div class="gh-cl" style="flex:2 1 0" t-elif="noData('fleet')">
+            <div class="gh-cl-l">Fleet</div>
+            <t t-set="noDataKey" t-value="'fleet'"/><t t-call="greenhub_dashboards.GhNoData"/>
+          </div>
+        </div>
+      </div>
+
+      <!-- round2-riders: flows over the period, licences, accidents and incidents -->
+      <div class="gh-score" style="margin-top:12px">
+        <div class="gh-cl" style="flex:2 1 0" t-if="ok('flows')">
+          <div class="gh-cl-l">In the period · <t t-esc="fmtDate(d.flows.date_from)"/> – <t t-esc="fmtDate(d.flows.date_to)"/></div>
+          <div class="gh-tiles" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+            <button class="gh-tile" data-gh-help="R13P" t-on-click="() => this.open('rider', d.flows.first_time.domain, 'First-time riders')">
+              <span class="kc">R13</span>
+              <div class="gh-tile-l">New customers</div>
+              <div class="gh-tile-n" t-esc="fmtInt(d.flows.first_time.value)"/>
+              <div class="gh-tile-q">first-time · <span class="lnk" t-on-click.stop="() => this.open('rider', d.flows.returning.domain, 'Returning riders')">+<t t-esc="d.flows.returning.value"/> returning</span></div>
+            </button>
+            <button class="gh-tile" data-gh-help="R13P" t-on-click="() => d.flows.exits and this.open('rider', d.flows.exits.domain, 'Exits')">
+              <span class="kc">R13</span>
+              <div class="gh-tile-l">Exits</div>
+              <div class="gh-tile-n" t-esc="d.flows.exits ? fmtInt(d.flows.exits.value) : '—'"/>
+              <div class="gh-tile-q"><t t-if="d.flows.exits">of <t t-esc="d.flows.exits.opening"/> active on <t t-esc="fmtDate(d.flows.exits.since)"/></t><t t-else="">no snapshot before the period</t></div>
+            </button>
+          </div>
+        </div>
+        <div class="gh-panel-error" t-elif="panelError('flows')">New customers failed: <t t-esc="panelError('flows')"/></div>
+        <div class="gh-cl" style="flex:3 1 0">
+          <div class="gh-cl-l">Compliance &amp; safety</div>
+          <div class="gh-tiles" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+            <button class="gh-tile" t-if="ok('licences')" t-on-click="() => this.open('rider', d.licences.expiring_count.domain, 'Licences expiring soon')">
+              <span class="kc">R18</span>
+              <div class="gh-tile-l">Licence expiring ≤ <t t-esc="d.licences.notice_days"/> d</div>
+              <div class="gh-tile-n warn" t-esc="fmtInt(d.licences.expiring_count.count)"/>
+              <div class="gh-tile-q"><span class="lnk" t-on-click.stop="() => this.open('rider', this.licenceCount('expired').domain, 'Licences expired')"><t t-esc="licenceCount('expired').count"/> expired</span> · <span class="lnk" t-on-click.stop="() => this.open('rider', this.licenceCount('missing').domain, 'Licence information missing')"><t t-esc="licenceCount('missing').count"/> missing information</span></div>
+            </button>
+            <div t-elif="noData('licences')"><t t-set="noDataKey" t-value="'licences'"/><t t-call="greenhub_dashboards.GhNoData"/></div>
+            <t t-if="ok('safety')">
               <button class="gh-tile" t-on-click="() => this.open('fleet.vehicle.accident', d.safety.accidents.domain, 'Accidents')">
                 <span class="kc">R17</span>
-                <div class="gh-tile-l">Accidents (<t t-esc="d.safety.accidents.days"/> days)</div>
+                <div class="gh-tile-l">Accidents</div>
                 <div t-att-class="'gh-tile-n' + (d.safety.accidents.value ? ' crit' : '')" t-esc="fmtInt(d.safety.accidents.value)"/>
-                <div class="gh-tile-q"><t t-if="d.safety.accidents.per_100 !== null"><t t-esc="d.safety.accidents.per_100"/> per 100 bikes on contract</t>
-                  <t t-if="d.safety.accidents.workshop_types"> · <span class="lnk" t-att-title="'Workshop logs of type: ' + d.safety.accidents.workshop_types" t-on-click.stop="() => this.open('fleet.vehicle.log.services', d.safety.accidents.workshop_domain, 'Workshop accident logs')">+<t t-esc="d.safety.accidents.workshop"/> in workshop logs</span></t></div>
+                <div class="gh-tile-q"><t t-if="d.safety.accidents.per_100 !== null"><b t-esc="d.safety.accidents.per_100"/> per 100 bikes on contract</t><t t-else="">rate needs the bikes on contract</t></div>
               </button>
-            </div>
+              <button class="gh-tile" data-gh-help="R17I" t-on-click="() => this.open('fleet.vehicle.log.services', d.safety.incidents.domain, 'Incidents (workshop logs)')">
+                <span class="kc">R17</span>
+                <div class="gh-tile-l">Incidents</div>
+                <div t-att-class="'gh-tile-n' + (d.safety.incidents.value ? ' warn' : '')" t-esc="fmtInt(d.safety.incidents.value)"/>
+                <div class="gh-tile-q"><t t-if="!d.safety.incidents.configured">no incident types chosen in settings</t>
+                  <t t-elif="d.safety.incidents.per_100 !== null"><b t-esc="d.safety.incidents.per_100"/> per 100 bikes on contract</t>
+                  <t t-else="">rate needs the bikes on contract</t></div>
+              </button>
+            </t>
+            <div class="gh-panel-error" t-elif="panelError('safety')">Accidents failed: <t t-esc="panelError('safety')"/></div>
           </div>
         </div>
       </div>
@@ -215,7 +252,11 @@
       </div>
 
       <!-- vehicle distribution -->
-      <div class="gh-panel scrollx" t-if="ok('fleet')"><span class="kc">R07 · R09</span>
+      <div class="gh-panel" t-if="noData('fleet_matrix')"><span class="kc">R07 · R09</span>
+        <div class="gh-ptitle"><h3 class="gh-h3">Vehicle distribution</h3></div>
+        <t t-set="noDataKey" t-value="'fleet_matrix'"/><t t-call="greenhub_dashboards.GhNoData"/>
+      </div>
+      <div class="gh-panel scrollx" t-if="ok('fleet_matrix') and ok('fleet')"><span class="kc">R07 · R09</span>
         <div class="gh-ptitle"><h3 class="gh-h3">Vehicle distribution</h3>
           <span style="font-size:12px;color:var(--gh-ink-soft)">Each vehicle counted once · denominator = <t t-esc="d.fleet.fleet_total"/> vehicles<t t-if="d.fleet.test_excluded">, test bikes excluded</t></span></div>
         <div class="gh-pcap">Click any cell to open the vehicles</div>
@@ -226,12 +267,12 @@
             <th class="r">Total</th></tr></thead>
           <tbody>
             <t t-foreach="d.fleet.matrix.rows" t-as="row" t-key="row_index">
-              <tr t-on-click="() => this.drill('fleet_cell', {group_id: row.group_id, product_group_id: state.productGroupId || false, label: row.label})">
+              <tr t-on-click="() => this.drill('fleet_cell', {row_key: row.key, product_group_id: state.productGroupId || false, label: row.label})">
                 <td><i class="sw" t-att-style="'background:' + slotColor(row.slot)"/><t t-esc="row.label"/><t t-if="row.warn"> ⚠</t></td>
                 <t t-foreach="row.cells" t-as="cell" t-key="cell.category">
                   <td class="r" t-on-click.stop="() => this.open('fleet.vehicle', cell.domain, row.label)" t-esc="cell.count || '·'"/>
                 </t>
-                <td class="r lnk" t-on-click.stop="() => this.drill('fleet_cell', {group_id: row.group_id, product_group_id: state.productGroupId || false, label: row.label})"><b t-esc="row.total"/></td>
+                <td class="r lnk" t-on-click.stop="() => this.drill('fleet_cell', {row_key: row.key, product_group_id: state.productGroupId || false, label: row.label})"><b t-esc="row.total"/></td>
               </tr>
             </t>
             <tr class="total"><td>Fleet</td>
@@ -258,13 +299,94 @@
             <tbody>
               <t t-foreach="d.fleet.available_by_model" t-as="row" t-key="row_index">
                 <tr t-on-click="() => this.open('fleet.vehicle', row.domain, row.label)">
-                  <td t-esc="row.label"/><td class="r" t-esc="row.count"/><td class="r" t-esc="fmtPct(row.pct)"/>
+                  <td><t t-esc="row.label"/><t t-if="row.warn"> ⚠</t></td><td class="r" t-esc="row.count"/><td class="r" t-esc="fmtPct(row.pct)"/>
                 </tr>
               </t>
             </tbody>
           </table>
         </t>
       </div>
+
+      <!-- round2-riders (D1): unassigned e-bodas by product group -->
+      <div class="gh-row" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
+        <div class="gh-panel" data-gh-help="R06B"><span class="kc">R06</span>
+          <div class="gh-ptitle"><h3 class="gh-h3">Unassigned e-bodas by product</h3></div>
+          <t t-if="ok('fleet')">
+            <div class="gh-pcap">New = never contracted · re-financing = had a contract before · share of <t t-esc="d.fleet.fleet_total === null ? '?' : d.fleet.fleet_total"/> fleet<t t-if="!d.fleet.live"> · snapshot <t t-esc="fmtDate(d.fleet.snapshot_end)"/></t></div>
+            <div class="empty" t-if="!d.fleet.unassigned_rows.length"><b>No product-group split stored for this date</b>Re-run the history backfill with Overwrite to fill it.</div>
+            <table class="t" t-else="">
+              <thead><tr><th>Product group</th><th class="r">New</th><th class="r">Re-financing</th><th class="r">Total</th><th class="r">% of fleet</th></tr></thead>
+              <tbody>
+                <t t-foreach="d.fleet.unassigned_rows" t-as="row" t-key="row.key">
+                  <tr>
+                    <td><i class="sw" t-att-style="'background:' + slotColor(row.slot)"/><t t-esc="row.label"/><t t-if="row.warn"> ⚠</t></td>
+                    <td class="r lnk" t-on-click="() => this.fig(row.new, 'fleet.vehicle', 'Unassigned new · ' + row.label)" t-esc="row.new.value"/>
+                    <td class="r lnk" t-on-click="() => this.fig(row.refinancing, 'fleet.vehicle', 'Unassigned re-financing · ' + row.label)" t-esc="row.refinancing.value"/>
+                    <td class="r lnk" t-on-click="() => this.fig(row.total, 'fleet.vehicle', 'Unassigned · ' + row.label)"><b t-esc="row.total.value"/></td>
+                    <td class="r" t-esc="fmtPct(row.pct)"/>
+                  </tr>
+                </t>
+                <tr class="total"><td>All unassigned</td>
+                  <td class="r" t-esc="d.fleet.unassigned.new"/><td class="r" t-esc="d.fleet.unassigned.refinancing"/>
+                  <td class="r lnk" t-on-click="() => this.fig(d.fleet.unassigned, 'fleet.vehicle', 'Unassigned e-bodas')"><b t-esc="d.fleet.unassigned.value"/></td>
+                  <td class="r" t-esc="fmtPct(d.fleet.unassigned.pct)"/></tr>
+              </tbody>
+            </table>
+            <div class="muted" style="margin-top:6px" t-if="d.fleet.live and d.fleet.no_model.value">
+              <span class="lnk" t-on-click="() => this.open('fleet.vehicle', d.fleet.no_model.domain, 'Vehicles with no model set')"><t t-esc="d.fleet.no_model.value"/> vehicle(s) in the fleet have no model set</span>
+            </div>
+          </t>
+          <t t-elif="noData('fleet')"><t t-set="noDataKey" t-value="'fleet'"/><t t-call="greenhub_dashboards.GhNoData"/></t>
+        </div>
+        <!-- round2-riders (D3): licence groups -->
+        <div class="gh-panel" data-gh-help="R18L"><span class="kc">R18</span>
+          <div class="gh-ptitle"><h3 class="gh-h3">Licence status of active riders</h3></div>
+          <t t-if="ok('licences')">
+            <div class="gh-pcap">Each active rider in one group · share of <t t-esc="d.licences.total"/> active riders</div>
+            <table class="t">
+              <thead><tr><th>Licence</th><th class="r">Riders</th><th class="r">Share</th></tr></thead>
+              <tbody>
+                <t t-foreach="d.licences.rows" t-as="row" t-key="row.key">
+                  <tr t-on-click="() => this.open('rider', row.domain, 'Licence: ' + row.label)">
+                    <td t-esc="row.label"/><td class="r" t-esc="fmtInt(row.count)"/><td class="r" t-esc="fmtPct(row.pct)"/>
+                  </tr>
+                </t>
+              </tbody>
+            </table>
+            <div class="muted" style="margin-top:6px">Learner's permit counts riders whose Permit type is set to Learner's permit on the rider form.</div>
+            <h3 class="gh-h3" style="margin-top:16px">Expiring in the next <t t-esc="d.licences.notice_days"/> days
+              <a t-if="d.licences.expiring.length" href="#" style="font:500 12px var(--gh-sans);color:var(--gh-blue-step);margin-left:8px"
+                 t-on-click.prevent="() => this.open('rider', d.licences.expiring_count.domain, 'Licences expiring soon')">Open all <t t-esc="d.licences.expiring.length"/> →</a></h3>
+            <div class="empty" t-if="!d.licences.expiring.length"><b>No licences expire in this window</b></div>
+            <table class="t" t-else="">
+              <thead><tr><th>Rider</th><th>Product</th><th class="r">Expires</th><th class="r">Days left</th></tr></thead>
+              <tbody>
+                <t t-foreach="d.licences.expiring" t-as="row" t-key="row.rider_id">
+                  <tr t-on-click="() => this.openRider(row.rider_id)">
+                    <td t-esc="row.name"/><td t-esc="row.product"/><td class="r" t-esc="fmtDate(row.end)"/>
+                    <td class="r"><span t-att-class="'st ' + (row.days_left &lt;= 7 ? 'unf' : row.days_left &lt;= 15 ? 'wrn' : 'neu')">
+                      <t t-if="row.days_left &lt;= 7">▲ </t><t t-elif="row.days_left &lt;= 15">● </t><t t-esc="row.days_left"/></span></td>
+                  </tr>
+                </t>
+              </tbody>
+            </table>
+          </t>
+          <t t-elif="noData('licences')"><t t-set="noDataKey" t-value="'licences'"/><t t-call="greenhub_dashboards.GhNoData"/></t>
+          <div class="gh-panel-error" t-else="">Licences failed: <t t-esc="d.licences.error"/></div>
+        </div>
+      </div>
+      <!-- round2-riders (D2): accidents and incidents over time -->
+      <div class="gh-panel" data-gh-help="R17T"><span class="kc">R17</span>
+        <h3 class="gh-h3">Accidents and incidents over time</h3>
+        <t t-if="safetyTrend and safetyTrend.periods.length">
+          <div class="gh-pcap">Counted by record date, per <t t-esc="state.grain"/> · accidents and incidents are never added together<t t-if="d.safety.incidents.types"> · incident types: <t t-esc="d.safety.incidents.types"/></t></div>
+          <div class="lg"><span><i class="sw" style="background:var(--gh-red)"/>Accidents</span><span><i class="sw" style="background:var(--gh-amber)"/>Incidents</span></div>
+          <GhChart kind="'bar'" config="safetyChart"/>
+        </t>
+        <div class="gh-panel-error" t-elif="panelError('safety')">Accidents failed: <t t-esc="panelError('safety')"/></div>
+        <div class="empty" t-else=""><b>No dates in range</b></div>
+      </div>
+
 
       <!-- history-driven panels -->
       <div class="gh-panel-error" t-if="panelError('trends')">Trends failed: <t t-esc="panelError('trends')"/></div>
@@ -329,37 +451,16 @@
         </div>
         <div class="gh-panel"><span class="kc">R16</span>
           <h3 class="gh-h3">Unassigned e-bodas over time</h3>
-          <div class="gh-pcap">Available vehicles at each period end · tracked vehicle state, today's tags</div>
-          <t t-if="hasTrend and !t.product_filtered">
+          <div class="gh-pcap">Available vehicles at each period end, with their share of the fleet · tracked vehicle state, today's tags</div>
+          <t t-if="hasTrend">
             <div class="lg"><span><i class="sw" style="background:var(--s-zembo)"/>New (never contracted)</span><span><i class="sw" style="background:var(--s-niu)"/>Re-financing</span></div>
             <GhChart kind="'bar'" config="unassignedChart"/>
           </t>
-          <div class="empty" t-elif="t and t.product_filtered"><b>All products only</b>This series is stored for the whole fleet.</div>
           <div class="empty" t-else=""><b>Awaiting history</b>Fills in from snapshots; at least two periods are needed.</div>
         </div>
       </div>
       <div class="gh-assume" t-if="t"><t t-foreach="t.assumptions" t-as="a" t-key="a_index">· <t t-esc="a"/> </t></div>
 
-      <!-- licences expiring -->
-      <div class="gh-panel" t-if="ok('safety')"><span class="kc">R18</span>
-        <div class="gh-ptitle"><h3 class="gh-h3">Licences expiring in the next <t t-esc="d.safety.licences.notice_days"/> days</h3>
-          <a t-if="d.safety.licences.expiring.length" href="#" style="font:500 12px var(--gh-sans);color:var(--gh-blue-step)"
-             t-on-click.prevent="() => this.open('rider', this.licenceCount('expiring').domain, 'Licences expiring soon')">Open all <t t-esc="d.safety.licences.expiring.length"/> →</a></div>
-        <div class="gh-pcap">Learner's permits are not recorded in Odoo yet, so they are counted as valid or as no licence.</div>
-        <div class="empty" t-if="!d.safety.licences.expiring.length"><b>No licences expire in this window</b></div>
-        <table class="t" t-else="">
-          <thead><tr><th>Rider</th><th>Product</th><th class="r">Expires</th><th class="r">Days left</th></tr></thead>
-          <tbody>
-            <t t-foreach="d.safety.licences.expiring" t-as="row" t-key="row.rider_id">
-              <tr t-on-click="() => this.openRider(row.rider_id)">
-                <td t-esc="row.name"/><td t-esc="row.product"/><td class="r" t-esc="fmtDate(row.end)"/>
-                <td class="r"><span t-att-class="'st ' + (row.days_left &lt;= 7 ? 'unf' : row.days_left &lt;= 15 ? 'wrn' : 'neu')">
-                  <t t-if="row.days_left &lt;= 7">▲ </t><t t-elif="row.days_left &lt;= 15">● </t><t t-esc="row.days_left"/></span></td>
-              </tr>
-            </t>
-          </tbody>
-        </table>
-      </div>
     </div>
   </div>
   </t>

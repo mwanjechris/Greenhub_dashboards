@@ -135,8 +135,9 @@ class TestRidersKpis(TransactionCase):
         self.assertEqual(fleet["unassigned"]["refinancing"], 1)
         self.assertEqual(sum(r["total"] for r in fleet["matrix"]["rows"]), fleet["fleet_total"])
         self.assertEqual(fleet["uncategorised"], 0)
-        help_cats = [h["category"] for h in fleet["category_help"]]
-        self.assertEqual(help_cats[:-1], [c["category"] for c in fleet["matrix"]["columns"]],
+        # the last two entries explain the "Model not in a product group" and "No model set" rows (round 2)
+        help_cats = [h["category"] for h in fleet["category_help"] if h["category"] not in ("unmapped", "nomodel")]
+        self.assertEqual(help_cats, [c["category"] for c in fleet["matrix"]["columns"]],
                          "every column has a plain-language meaning")
         self.assertTrue(all(h["text"] for h in fleet["category_help"]))
 
@@ -145,18 +146,20 @@ class TestRidersKpis(TransactionCase):
         self.r_young_f.license_end_date = self.today + timedelta(days=5)
         self.r_old_m.license_end_date = self.today - timedelta(days=1)
         self.r_young_m.license_end_date = self.today + timedelta(days=200)
-        safety = self.service._safety(self.today, None)
-        counts = {k: v["count"] for k, v in safety["licences"]["counts"].items()}
-        self.assertEqual(counts["expiring"], 1)
+        # round 2 (D8): five groups that sum to active riders; "expiring" is a subset of valid
+        licences = self.service._licences(self.today, None)
+        counts = {k: v["count"] for k, v in licences["counts"].items()}
+        self.assertEqual(licences["expiring_count"]["count"], 1)
         self.assertEqual(counts["expired"], 1)
-        self.assertEqual(counts["valid"], 1)
+        self.assertEqual(counts["valid"], 2)
+        self.assertEqual(counts["missing"], 1)
         self.assertEqual(sum(counts.values()), 4)
-        self.assertEqual(safety["licences"]["expiring"][0]["days_left"], 5)
+        self.assertEqual(licences["expiring"][0]["days_left"], 5)
 
     def test_dashboard_payload_and_access(self):
         self._fixture_only()
         payload = self.service.get_riders_dashboard()
-        for key in ("core", "fleet", "referrals", "safety", "history"):
+        for key in ("core", "fleet", "referrals", "safety", "licences", "flows", "history"):
             self.assertTrue(payload[key]["ok"], f"panel {key} failed: {payload[key].get('error')}")
         outsider = new_test_user(self.env, login="gh_outsider", groups="base.group_user")
         with self.assertRaises(AccessError):

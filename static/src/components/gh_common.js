@@ -7,6 +7,8 @@ export const SLOT_VAR = {
     iqube: "var(--s-iqube)",
     niu: "var(--s-niu)",
     s4: "var(--s-4)",
+    s5: "var(--s-5)",
+    s6: "var(--s-6)",
 };
 
 export function slotColor(slot) {
@@ -103,4 +105,4 @@ export const RISK_COLORS = {
 };
 export const RISK_INK = { norisk: "#16242B", low: "#16242B", atrisk: "#16242B" };
 export const PAR_COLORS = { par0: "--r-ahead", par7: "--r-norisk", par14: "--r-atrisk", par21: "--r-high", par28: "--r-default" };
-export const SLOT_CSS = { zembo: "--s-zembo", iqube: "--s-iqube", niu: "--s-niu", s4: "--s-4" };
+export const SLOT_CSS = { zembo: "--s-zembo", iqube: "--s-iqube", niu: "--s-niu", s4: "--s-4", s5: "--s-5", s6: "--s-6" };

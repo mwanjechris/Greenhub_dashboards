@@ -318,7 +318,10 @@ class GhHistoryService(models.AbstractModel):
                     on_contract_override=on_contract)
                 categories = {vid: cat for vid, cat in categories.items() if vstates[(vid, end)] is not None}
             available = [vid for vid, cat in categories.items() if cat == "available"]
-            out[end] = (available, ever, {v.id: by_model.get(v.model_id.id) for v in vehicles})
+            # round2-riders (D1): 4th item = categories and product-group row per vehicle, for the fleet dims
+            out[end] = (available, ever, {v.id: by_model.get(v.model_id.id) for v in vehicles},
+                        {"categories": categories,
+                         "row_key": {v.id: service._fleet_row_key(v, by_model) for v in vehicles}})
         return out
 
     # ------------------------------------------------------------ KPI rows
@@ -351,7 +354,7 @@ class GhHistoryService(models.AbstractModel):
         collected_active = sum(r["collected_in_period"] for r in active)
         out += [("C08", "due", due_active, 0), ("C08", "collected", collected_active, 0)]
         if vehicle_info:
-            available, ever, groups = vehicle_info
+            available, ever, groups = vehicle_info[:3]
             standard = self._group_standard_instalment()
             weeks = 1 if (end - period_start("week", end)).days == 6 else 4.345
             fleet_due = due_active + sum(standard.get(groups[v].id, 0.0) if groups.get(v) else 0.0
@@ -360,6 +363,9 @@ class GhHistoryService(models.AbstractModel):
             out += [("R06", "", 0.0, len(available)),
                     ("R06", "kind:new", 0.0, sum(1 for v in available if v not in ever)),
                     ("R06", "kind:refinancing", 0.0, sum(1 for v in available if v in ever))]
+            if len(vehicle_info) > 3:  # round2-riders: fleet size, on contract, unassigned per product group
+                extra = vehicle_info[3]
+                out += self.env["gh.kpi.service"]._fleet_snapshot_rows(extra["categories"], ever, extra["row_key"])
         return out
 
     def _write(self, period_type, end, rows, kpi_rows, source, force=False):

@@ -23,17 +23,22 @@ accounting reports.
 | `budget` / `budget_entries` / `budget_report` | Odoo analytic budget form, Odoo's own achieved entries of a budget line, Odoo's budget analysis | Analytic budgets panel |
 | `targets` | Operational target lines (riders, fleet, collections, default-loss limit) | Ops plans (B06–B10), C06 and category targets |
 | `snapshots` | Contract snapshot rows for one period end (arrears, risk, PAR, due, collected per contract) | Arrears and average-arrears trends, risk trend (per category), default trend, recovery table, collection-rate trend |
-| `kpi_snapshots` | Stored KPI values for one period | Unassigned e-bodas over time (vehicle lists are not snapshotted) |
+| `kpi_snapshots` | Stored KPI values for one period, optionally only some dimensions (`dim_keys`) | Unassigned e-bodas over time; Riders fleet tiles and unassigned-by-product cells for a past period (vehicle lists are not snapshotted) |
 | `growth` | Riders in opening / first-time / returning / exits / closing / retained for a period | Growth table cells and bars, retention chart and tiles, gender-age trend |
 | `first_time_range` | First-time riders across the budget period | B08 |
 | `receipts` | Successful inbound payment logs, filterable by category, product group, instalment-only | C01 sub-figures (late fees, deposits), C03, C07, C08 numerator, by-model collected, monthly bars, financing cash |
 | `dues` | Payment schedule lines due, filterable (lease-only, active, open, paid, product group) | C02, compliance %, C08 denominator, by-model due, forecast bars |
 | `month_contracts` | Contracts in a month's collection rate | C08, C09 |
 | `available_vehicles` | Bikes counted as available | C09 sub-figure |
-| `fleet_cell` | Vehicles in a vehicle-distribution row, column or cell | Matrix rows, totals, B09 |
+| `fleet_cell` | Vehicles in a vehicle-distribution row, column or cell (`row_key` for the "Model not in a product group" and "No model set" rows) | Matrix rows, totals, B09 |
 | `contracts` | Live portfolio rows matching flags | B07, late-fee sub-figure on P02 |
 
 Figures that stay non-clickable on purpose: percentages that are pure ratios of
 two clickable figures shown next to them (shares, Var %, performance %), and
 the weekly-average retention (an average of the retention column; each point
 of that chart is clickable).
+
+Riders round 2 (Dec 2026): live unassigned-by-product cells, licence groups, accidents, incidents (tiles and
+every trend bar), new customers, returning riders and exits open the record ids they were counted from
+(window action on a domain). "Download contract list" builds its rows with the same code as the Portfolio
+tiles, so its totals equal them (tests/test_riders_round2.py).

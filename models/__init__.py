@@ -11,3 +11,5 @@ from . import gh_budget_lines
 from . import gh_drill
 from . import gh_accounting
 from . import gh_guide
+from . import gh_rider
+from . import gh_export

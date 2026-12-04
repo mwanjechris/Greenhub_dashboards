@@ -16,6 +16,12 @@
                             <field name="licence_notice_days"/>
                             <field name="accident_window_days"/>
                             <field name="accident_service_type_ids" widget="many2many_tags" placeholder="Names containing 'accident'"/>
+                            <!-- round2-riders: incidents (decision D7) -->
+                            <label for="incident_service_type_ids"/>
+                            <div>
+                                <field name="incident_service_type_ids" widget="many2many_tags" placeholder="None: no incidents counted"/>
+                                <button name="action_suggest_incident_types" type="object" class="btn-link" string="Suggest incident types"/>
+                            </div>
                             <field name="referral_window_weeks"/>
                             <field name="exclude_test_vehicles"/>
                         </group>

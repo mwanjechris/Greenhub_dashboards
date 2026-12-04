@@ -34,6 +34,14 @@ class GhDashboardConfig(models.Model):
         help="Workshop (service) logs of these types are shown next to the accident records on the accidents tile. "
              "Empty = service types whose name contains 'accident'.",
     )
+    # round2-riders (D2 / R6, decision D7): incidents = workshop logs of these types, never added to accidents
+    incident_service_type_ids = fields.Many2many(
+        "fleet.service.type", "gh_dashboard_config_incident_type_rel", "config_id", "service_type_id",
+        string="Workshop log types that are incidents",
+        help="Workshop (service) logs of these types count as incidents on the Riders dashboard, next to the "
+             "accident records and never added to them. Empty = no incidents counted; \"Suggest incident types\" "
+             "proposes the types whose name contains 'incident' or 'accident'.",
+    )
     referral_window_weeks = fields.Integer(
         default=26, required=True, help="Look-back window for the referral-sources table."
     )
@@ -94,6 +102,15 @@ class GhDashboardConfig(models.Model):
     def _accident_service_types(self):
         self.ensure_one()
         return self.accident_service_type_ids or self.env["fleet.service.type"].sudo().search([("name", "ilike", "accident")])
+
+    def action_suggest_incident_types(self):
+        """Setup helper (round2-riders): propose incident types from service type names; the Manager reviews.
+        KPI code never matches names: it reads incident_service_type_ids only."""
+        types = self.env["fleet.service.type"].sudo().search(
+            ["|", ("name", "ilike", "incident"), ("name", "ilike", "accident")])
+        for config in self:
+            config.incident_service_type_ids = [(4, t.id) for t in types]
+        return True
 
     def _get_config(self, company=None):
         company = company or self.env.company

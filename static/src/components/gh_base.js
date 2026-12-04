@@ -206,6 +206,20 @@ export class GhDashboardBase extends Component {
         return this.drill("report", { report: key, date_from: dateFrom || false, date_to: dateTo || false, label });
     }
 
+    /** Download the active-contract list (xlsx) for the product filter; shared by Riders and Portfolio. */
+    async downloadContractList(productGroupId) {
+        const file = await this.orm.call("gh.kpi.service", "get_contract_list_xlsx", [],
+                                         { product_group_id: productGroupId || false });
+        const bytes = Uint8Array.from(atob(file.content), (c) => c.charCodeAt(0));
+        const url = URL.createObjectURL(new Blob([bytes], { type: file.mimetype }));
+        const link = Object.assign(document.createElement("a"), { href: url, download: file.filename });
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        return file;
+    }
+
     openAction(xmlid) {
         this.action.doAction(xmlid);
     }

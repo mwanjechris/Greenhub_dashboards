@@ -100,7 +100,8 @@ class GhKpiServiceGuide(models.AbstractModel):
               "rule that matches wins. The table shows product group by category. Every row and column adds up to "
               "the fleet, and the tick under the table confirms it. \"What each column means\" under the table lists "
               "the rules behind every column. \"No rule matched\" holds bikes no rule fits; the row \"Model not in a "
-              "product group\" holds bikes whose model is not listed under any product group."),
+              "product group\" holds bikes whose model is not listed under any product group, and the row "
+              "\"No model set\" holds bikes with no model on the vehicle record."),
             _("Vehicle state, vehicle tags, active contracts and the loaner-bike log."),
             _("Click a cell to open those vehicles, a row total for the product group, a column total for the category."),
             _("A warning here usually means a bike matches no rule, or a bike was left in the state Active after its "
@@ -164,32 +165,87 @@ class GhKpiServiceGuide(models.AbstractModel):
             _("Stored weekly and monthly snapshots."),
             _("Click a column to open the riders active at that date."),
             _("Kept for the whole portfolio only, so it is hidden when a product filter is on."))
+        # round2-riders: R16-R18 rewritten for the period control, incidents (D7) and the licence groups (D8)
         add("R16", "riders", _("Unassigned e-bodas over time"),
             _("Whether the pile of idle bikes is growing or shrinking."),
-            _("The Unassigned count (R06) at each period end, split into new and re-financing."),
+            _("The Unassigned count (R06) at each period end, split into new and re-financing. The label on each bar "
+              "and the tooltip give the count and its share of the fleet at that date."),
             _("Stored snapshots. Past dates use the vehicle's tracked state and today's tags, because Odoo does not "
               "keep a history of tags."),
             _("Click a bar to open the stored figures for that period."),
-            _("Kept for the whole fleet only, so it is hidden when a product filter is on."))
+            _("With a product filter the bars use the per-group figures, stored from 4 Dec 2026 on; re-run the "
+              "history backfill with Overwrite to fill earlier dates."))
         add("R17", "riders", _("Accidents"),
-            _("How many accidents were reported recently, and how that compares with the size of the fleet on the road."),
-            _("Accident records dated in the last %(days)s days. Rate = accidents ÷ bikes on contract × 100, "
-              "that is, accidents per 100 bikes on contract. Workshop logs of an accident type in the same window "
-              "are shown next to it (\"+N in workshop logs\") but not added, because the same accident may be "
-              "recorded in both places.", days=s["accident_days"]),
-            _("Accident records in Fleet, and workshop (service) logs of the types chosen in Dashboard settings "
-              "(empty = types whose name contains \"accident\"). The number of days is in Dashboard settings."),
-            _("Opens the accident records; the workshop line opens those logs."),
+            _("How many accidents happened in the period, and how that compares with the bikes on the road."),
+            _("Accident records dated inside the selected period. Rate = accidents ÷ bikes on contract × 100 "
+              "(bikes on contract at the period's status date). Accidents and incidents are never added together, "
+              "because the same event may be recorded in both places."),
+            _("Accident records in Fleet."),
+            _("Opens the accident records."),
             _("There is no split by type of accident because the accident record has no type field."))
+        # round2-riders
+        add("R17I", "riders", _("Incidents"),
+            _("How many incidents the workshop logged in the period."),
+            _("Workshop (service) logs dated inside the selected period whose service type is one of the incident "
+              "types picked in Dashboard settings. Rate = incidents ÷ bikes on contract × 100. Shown next to "
+              "accidents, never added to them."),
+            _("Fleet workshop logs. Incident types are chosen in Dashboard settings; \"Suggest incident types\" "
+              "proposes the types whose name contains \"incident\" or \"accident\". With no types chosen no "
+              "incidents are counted."),
+            _("Opens the workshop logs."), code="R17")
+        # round2-riders
+        add("R17T", "riders", _("Accidents and incidents over time"),
+            _("Whether accidents and incidents are becoming more or less frequent."),
+            _("Accident records and incident workshop logs counted by their date, per week or per month following "
+              "the Trend filter, over the chart range. Two separate bars, never added."),
+            _("Accident records and incident workshop logs."),
+            _("Click a bar to open the records of that week or month."), code="R17")
         add("R18", "riders", _("Licences expiring"),
             _("Which active riders are about to ride without a valid licence."),
-            _("Active riders whose licence end date falls within the next %(notice)s days. The line under the figure "
-              "counts riders whose licence already expired, and riders with no licence or no end date recorded. "
-              "The table lists who is expiring, soonest first.", notice=s["notice"]),
-            _("Licence status and licence end date on the rider record. The notice period is in Dashboard settings."),
+            _("Active riders with a valid licence whose end date falls within the next %(notice)s days. The line "
+              "under the figure counts expired licences and riders with missing licence information. The table "
+              "lists who is expiring, soonest first.", notice=s["notice"]),
+            _("Licence end date on the rider record. The notice period is in Dashboard settings."),
             _("Opens the riders. Click a row in the table to open that rider."),
             _("Every day Odoo creates one to-do for the rider's responsible user when a licence enters the notice "
-              "period. Learner's permits are not recorded in Odoo, so a learner shows as valid or as no licence."))
+              "period. Licences are kept live only, so a past period shows \"No data recorded\"."))
+        # round2-riders
+        add("R18L", "riders", _("Licence status of active riders"),
+            _("Whether every active rider can legally ride."),
+            _("Each active rider is in exactly one group, checked in this order: Learner's permit = Permit type on "
+              "the rider is Learner's permit. No licence = no licence number, no end date and \"Valid driving "
+              "permit\" answered No. Missing information = no licence end date (Green Hub's own status says "
+              "\"No License\" whenever the end date is empty, so it cannot tell a missing licence from a missing "
+              "date). Expired = end date before the status date. Valid = all others. The groups add up to Active "
+              "riders."),
+            _("Permit type, licence number, licence end date and \"Valid driving permit\" on the rider record."),
+            _("Click a row to open those riders."),
+            _("Learner's permits show 0 until Green Hub fills in Permit type on the rider form."), code="R18")
+        # round2-riders
+        add("R06B", "riders", _("Unassigned e-bodas by product"),
+            _("Which products the idle bikes belong to, and whether they are new or waiting to be re-financed."),
+            _("The Unassigned vehicles (R06) per product group of their model. New = the bike never had a contract "
+              "that started; re-financing = it had one before. Share = the row's unassigned bikes ÷ the whole "
+              "fleet. The rows add up to the Unassigned tile. Bikes whose model is in no product group, and bikes "
+              "with no model, have their own rows."),
+            _("Vehicle state, tags and model; contracts on the bike."),
+            _("Click a number to open those vehicles (for a past period, the stored figures)."), code="R06")
+        # round2-riders
+        add("R13P", "riders", _("New customers and exits in the period"),
+            _("How many riders joined and left during the selected period."),
+            _("First-time = riders whose first-ever contract started in the period. Returning = riders with an "
+              "earlier contract who started a new one in the period (upgrades excluded). Exits = riders active at "
+              "the last snapshot before the period who are not active at its status date."),
+            _("Contract start dates; contract snapshots for exits."),
+            _("Click a figure to open the riders."),
+            _("Exits need a snapshot before the period starts; without one the tile shows a dash."), code="R13")
+        # round2-riders
+        add("F:download", "controls", _("Download contract list"),
+            _("A spreadsheet of every active contract with its arrears, late fees, credit, days past due, risk "
+              "category and PAR bucket."),
+            _("One row per Running or Paused contract, from the same figures as the Portfolio tiles, so its totals "
+              "equal the dashboard. Follows the Product filter."),
+            _("Contracts, payment schedules and the risk settings."), code="")
 
         # ---------------------------------------------------------- Portfolio & Credit Risk
         add("P01", "portfolio", _("Active contracts"),
@@ -638,7 +694,7 @@ class GhKpiServiceGuide(models.AbstractModel):
             _("Stored weekly and month-end snapshots."), code="")
         add("F:range", "controls", _("Range"),
             _("How far back the charts go."),
-            _("26 weeks (or 6 months), year to date, or 12 months."),
+            _("26 weeks (or 6 months), year to date, 12 months, or (on Riders & Customers) all history."),
             _("Stored snapshots; nothing earlier than the history start date exists."), code="")
         add("F:product", "controls", _("Product"),
             _("Restricts the whole dashboard to one product group."),

@@ -22,6 +22,7 @@ ACTIVE_STATES = ("running", "pause")
 # A vehicle "has had a contract" once a contract on it actually started.
 STARTED_STATES = ("running", "pause", "expired", "closed", "terminated")
 UNMAPPED = "unmapped"
+NO_MODEL = "nomodel"
 
 
 class GhKpiService(models.AbstractModel):
@@ -199,7 +200,7 @@ class GhKpiService(models.AbstractModel):
         }
 
     def _fleet(self, on, product_group_id):
-        """R06, R07, R09."""
+        """R06, R07, R09 and the unassigned-by-product table (D1)."""
         config = self.env["gh.dashboard.config"]._get_config()
         vehicles = self.env["fleet.vehicle"].sudo().search([])
         _by_product, by_model, groups = self.env["gh.product.group"]._group_maps()
@@ -219,21 +220,19 @@ class GhKpiService(models.AbstractModel):
         cat_labels = dict(self.env["gh.vehicle.category.rule"]._fields["category"].selection)
         shown_cats = [c for c, _l in self.env["gh.vehicle.category.rule"]._fields["category"].selection
                       if c != "test" or not config.exclude_test_vehicles]
-        group_keys = [(g.id, g.name, g.color_slot) for g in groups] + [(UNMAPPED, _("Model not in a product group"), False)]
+        group_keys = self._fleet_group_keys(groups)
         matrix = {gk[0]: defaultdict(list) for gk in group_keys}
         for vid in fleet_ids:
-            vehicle = vehicles.browse(vid)
-            group = by_model.get(vehicle.model_id.id)
-            matrix[group.id if group else UNMAPPED][categories[vid]].append(vid)
+            matrix[self._fleet_row_key(vehicles.browse(vid), by_model)][categories[vid]].append(vid)
         matrix_rows = []
         for gid, name, slot in group_keys:
             cells = matrix[gid]
             row_total = sum(len(v) for v in cells.values())
-            if gid == UNMAPPED and not row_total:
+            if gid in (UNMAPPED, NO_MODEL) and not row_total:
                 continue
             matrix_rows.append({
-                "group_id": gid if gid != UNMAPPED else False, "label": name, "slot": slot, "total": row_total,
-                "warn": gid == UNMAPPED,
+                "group_id": gid if gid not in (UNMAPPED, NO_MODEL) else False, "key": gid, "label": name, "slot": slot,
+                "total": row_total, "warn": gid in (UNMAPPED, NO_MODEL),
                 "cells": [{"category": c, "count": len(cells.get(c, [])),
                            "domain": [("id", "in", cells.get(c, []))]} for c in shown_cats],
             })
@@ -243,13 +242,33 @@ class GhKpiService(models.AbstractModel):
                          for c in shown_cats]
 
         by_model_rows = Counter(vehicles.browse(available).mapped(lambda v: v.model_id.id))
-        models_ = self.env["fleet.vehicle.model"].sudo().browse(list(by_model_rows))
-        available_by_model = sorted(
-            [{"label": m.display_name, "count": by_model_rows[m.id], "pct": self._pct(by_model_rows[m.id], fleet_total),
-              "domain": [("id", "in", [vid for vid in available if vehicles.browse(vid).model_id == m])]}
-             for m in models_], key=lambda r: -r["count"])
+        available_by_model = []
+        for model_id, count in by_model_rows.items():
+            model = self.env["fleet.vehicle.model"].sudo().browse(model_id) if model_id else None
+            available_by_model.append({
+                "label": model.display_name if model else _("No model set"), "count": count,
+                "pct": self._pct(count, fleet_total), "warn": not model,
+                "domain": [("id", "in", [vid for vid in available if vehicles.browse(vid).model_id.id == model_id])]})
+        available_by_model.sort(key=lambda r: -r["count"])
 
         on_contract = [vid for vid in fleet_ids if categories[vid] == "on_contract"]
+        # round2-riders (D1 / R5): unassigned bikes per product group, rows sum to the unassigned tile
+        unassigned_rows = []
+        for gid, name, slot in group_keys:
+            avail = matrix[gid].get("available", [])
+            if gid in (UNMAPPED, NO_MODEL) and not avail:
+                continue
+            new = [vid for vid in avail if vid not in ever]
+            refi = [vid for vid in avail if vid in ever]
+            unassigned_rows.append({
+                "key": gid, "group_id": gid if gid not in (UNMAPPED, NO_MODEL) else False, "label": name, "slot": slot,
+                "warn": gid in (UNMAPPED, NO_MODEL),
+                "new": {"value": len(new), "domain": [("id", "in", new)]},
+                "refinancing": {"value": len(refi), "domain": [("id", "in", refi)]},
+                "total": {"value": len(avail), "domain": [("id", "in", avail)]},
+                "pct": self._pct(len(avail), fleet_total),
+            })
+        no_model = [vid for vid in fleet_ids if not vehicles.browse(vid).model_id]
         return {
             "fleet_total": fleet_total,
             "test_excluded": len(test_ids) if config.exclude_test_vehicles else 0,
@@ -259,6 +278,8 @@ class GhKpiService(models.AbstractModel):
                            "domain": [("id", "in", available)],
                            "new_domain": [("id", "in", available_new)],
                            "refi_domain": [("id", "in", available_refi)]},
+            "unassigned_rows": unassigned_rows,
+            "no_model": {"value": len(no_model), "domain": [("id", "in", no_model)]},
             "on_contract": {"value": len(on_contract), "pct": self._pct(len(on_contract), fleet_total),
                             "domain": [("id", "in", on_contract)]},
             "uncategorised": sum(1 for vid in fleet_ids if categories[vid] == "other"),
@@ -266,13 +287,38 @@ class GhKpiService(models.AbstractModel):
             "matrix": {"columns": column_totals, "rows": matrix_rows},
             "category_help": self._category_help(shown_cats, cat_labels),
             "available_by_model": available_by_model,
+            "live": True,
         }
+
+    def _fleet_group_keys(self, groups):
+        """Matrix / unassigned rows: each product group, then models in no group, then vehicles with no model."""
+        return [(g.id, g.name, g.color_slot) for g in groups] + [
+            (UNMAPPED, _("Model not in a product group"), False), (NO_MODEL, _("No model set"), False)]
+
+    @staticmethod
+    def _fleet_row_key(vehicle, by_model):
+        if not vehicle.model_id:
+            return NO_MODEL
+        group = by_model.get(vehicle.model_id.id)
+        return group.id if group else UNMAPPED
+
+    def _state_labels(self):
+        """Vehicle state labels, made distinct: fleet_operations labels both 'draft' and 'inspection' "Draft"."""
+        state_field = self.env["fleet.vehicle"]._fields.get("state")
+        if not state_field or state_field.type != "selection":
+            return {}
+        pairs = state_field._description_selection(self.env)
+        seen = Counter((label or "").strip().lower() for _k, label in pairs)
+        out = {}
+        for key, label in pairs:
+            if seen[(label or "").strip().lower()] > 1 and (label or "").strip().lower() != key.lower():
+                label = "%s (%s)" % (label, key)
+            out[key] = label
+        return out
 
     def _category_help(self, shown_cats, cat_labels):
         """Plain-language meaning of each vehicle-distribution column, read from the live rules."""
-        Vehicle = self.env["fleet.vehicle"]
-        state_field = Vehicle._fields.get("state")
-        state_labels = dict(state_field._description_selection(self.env)) if state_field and state_field.type == "selection" else {}
+        state_labels = self._state_labels()
         rules = self.env["gh.vehicle.category.rule"].sudo().search([])
         out = []
         for cat in shown_cats:
@@ -300,6 +346,8 @@ class GhKpiService(models.AbstractModel):
         out.append({"category": UNMAPPED, "label": _("Model not in a product group"),
                     "text": _("Row for vehicles whose model is not listed under any product group "
                               "(Configuration › Product groups › Vehicle models).")})
+        out.append({"category": NO_MODEL, "label": _("No model set"),
+                    "text": _("Row for vehicles with no model on the vehicle record. Set the model in Fleet.")})
         return out
 
     def _referrals(self, on, product_group_id):
@@ -333,41 +381,101 @@ class GhKpiService(models.AbstractModel):
             key=lambda r: -r["count"])
         return {"weeks": config.referral_window_weeks, "total": total, "rows": rows}
 
-    def _safety(self, on, product_group_id):
-        """R17 accidents and R18 licences."""
-        config = self.env["gh.dashboard.config"]._get_config()
-        since = on - timedelta(days=config.accident_window_days)
-        accidents = self.env["fleet.vehicle.accident"].sudo().search([("date", ">", since), ("date", "<=", on)])
-        fleet = self._fleet(on, product_group_id)
-        if product_group_id:
-            fleet_ids = set(fleet["fleet_domain"][0][2])
-            accidents = accidents.filtered(lambda a: a.vehicle_id.id in fleet_ids)
-        active_bikes = fleet["on_contract"]["value"]
-        # Workshop logs of an accident type: shown next to the accident records, never added to them
-        service_types = config._accident_service_types()
-        logs = self.env["fleet.vehicle.log.services"].sudo().search(
-            [("service_type_id", "in", service_types.ids), ("date", ">", since), ("date", "<=", on)]) if service_types else \
-            self.env["fleet.vehicle.log.services"]
-        if product_group_id:
-            logs = logs.filtered(lambda log: log.vehicle_id.id in fleet_ids)
+    # ---------------------------------------------------------- round2-riders: accidents and incidents (D2 / R6)
+    def _vehicles_of_group(self, product_group_id):
+        _by_product, by_model, _groups = self.env["gh.product.group"]._group_maps()
+        model_ids = [mid for mid, g in by_model.items() if g.id == product_group_id]
+        return set(self.env["fleet.vehicle"].sudo().with_context(active_test=False).search(
+            [("model_id", "in", model_ids)]).ids)
 
+    def _safety_records(self, date_from, date_to, product_group_id):
+        """(accidents, incident workshop logs) dated in [date_from, date_to]. Never added together (decision D7)."""
+        config = self.env["gh.dashboard.config"]._get_config()
+        Accident = self.env["fleet.vehicle.accident"].sudo()
+        Log = self.env["fleet.vehicle.log.services"].sudo()
+        dom = [("date", ">=", date_from), ("date", "<=", date_to)]
+        accidents = Accident.search(dom)
+        types = config.incident_service_type_ids
+        logs = Log.search(dom + [("service_type_id", "in", types.ids)]) if types else Log.browse()
+        if product_group_id:
+            in_group = self._vehicles_of_group(product_group_id)
+            accidents = accidents.filtered(lambda a: a.vehicle_id.id in in_group)
+            logs = logs.filtered(lambda log: log.vehicle_id.id in in_group)
+        return accidents, logs
+
+    def _bucket_end(self, d, grain):
+        if grain == "month":
+            return d.replace(day=1) + relativedelta(months=1, days=-1)
+        return d + timedelta(days=6 - d.weekday())
+
+    def _safety(self, period, product_group_id, active_bikes, grain="week", range_key="26w"):
+        """R17 accidents and incidents for the period's dates, rate per 100 bikes on contract, and a trend."""
+        config = self.env["gh.dashboard.config"]._get_config()
+        start, on = period["_start"], period["_on"]
+        accidents, logs = self._safety_records(start, on, product_group_id)
+        rate = (lambda n: round(100.0 * n / active_bikes, 1) if active_bikes else None)
+        # trend: by record date, weekly or monthly as the Trend toggle, over the chart range
+        since = self._range_start(range_key, grain, on)
+        if since is None:
+            first = [r.date for r in (self.env["fleet.vehicle.accident"].sudo().search([], order="date asc", limit=1),
+                                      self.env["fleet.vehicle.log.services"].sudo().search(
+                                          [("service_type_id", "in", config.incident_service_type_ids.ids)],
+                                          order="date asc", limit=1)) if r and r.date]
+            since = min(first) if first else on
+        t_acc, t_inc = self._safety_records(since, on, product_group_id)
+        ends, end = [], self._bucket_end(since, grain)
+        while end <= self._bucket_end(on, grain):
+            ends.append(end)
+            end = self._bucket_end(end + timedelta(days=1), grain)
+        acc_by, inc_by = defaultdict(list), defaultdict(list)
+        for rec in t_acc:
+            acc_by[self._bucket_end(rec.date, grain)].append(rec.id)
+        for rec in t_inc:
+            inc_by[self._bucket_end(rec.date, grain)].append(rec.id)
+        ds = fields.Date.to_string
+        return {
+            "date_from": ds(start), "date_to": ds(on), "active_bikes": active_bikes,
+            "accidents": {"value": len(accidents), "per_100": rate(len(accidents)),
+                          "domain": [("id", "in", accidents.ids)]},
+            "incidents": {"value": len(logs), "per_100": rate(len(logs)), "domain": [("id", "in", logs.ids)],
+                          "configured": bool(config.incident_service_type_ids),
+                          "types": ", ".join(config.incident_service_type_ids.mapped("name"))},
+            "trend": {"grain": grain, "periods": [ds(e) for e in ends],
+                      "accidents": [{"value": len(acc_by[e]), "domain": [("id", "in", acc_by[e])]} for e in ends],
+                      "incidents": [{"value": len(inc_by[e]), "domain": [("id", "in", inc_by[e])]} for e in ends]},
+        }
+
+    # ---------------------------------------------------------- round2-riders: licences (D3 / R7, decision D8)
+    LICENCE_GROUPS = ("valid", "expired", "learner", "none", "missing")
+
+    def _licence_group(self, rider, on):
+        """One group per rider; the five groups sum to active riders.
+
+        Learner's permit (gh_permit_type) first. Green Hub's own licence status says "No License" whenever the
+        end date is empty, so it cannot tell "has no licence" from "expiry not typed in"; "No licence" is
+        therefore a rider with no number, no end date and "Valid driving permit" answered No. Any other rider
+        without an end date is "Missing information". Then expired (end date before the as-of date), else valid.
+        """
+        if rider.gh_permit_type == "learner":
+            return "learner"
+        if not rider.license_end_date:
+            if not rider.rider_license_number and rider.valid_driving_permit == "no":
+                return "none"
+            return "missing"
+        return "expired" if rider.license_end_date < on else "valid"
+
+    def _licences(self, on, product_group_id):
+        """R18: five licence groups of the active riders, the expiry notice and the upcoming list."""
+        config = self.env["gh.dashboard.config"]._get_config()
         contracts = self._active_contracts(product_group_id)
-        riders = self.env["rider"].sudo().browse(list(self._rider_contract_map(contracts)))
-        notice = on + timedelta(days=config.licence_notice_days)
-        groups = {"valid": [], "expiring": [], "expired": [], "none": [], "unknown": []}
-        for rider in riders:
-            if rider.license_status == "no_license":
-                groups["none"].append(rider.id)
-            elif not rider.license_end_date:
-                groups["unknown"].append(rider.id)
-            elif rider.license_end_date < on:
-                groups["expired"].append(rider.id)
-            elif rider.license_end_date <= notice:
-                groups["expiring"].append(rider.id)
-            else:
-                groups["valid"].append(rider.id)
-        expiring = riders.browse(groups["expiring"]).sorted("license_end_date")
         per_rider = self._rider_contract_map(contracts)
+        riders = self.env["rider"].sudo().browse(list(per_rider))
+        notice = on + timedelta(days=config.licence_notice_days)
+        groups = {k: [] for k in self.LICENCE_GROUPS}
+        for rider in riders:
+            groups[self._licence_group(rider, on)].append(rider.id)
+        expiring = riders.browse(groups["valid"]).filtered(
+            lambda r: r.license_end_date <= notice).sorted("license_end_date")
         by_product, _m, _g = self.env["gh.product.group"]._group_maps()
         expiring_rows = []
         for rider in expiring:
@@ -379,19 +487,18 @@ class GhKpiService(models.AbstractModel):
                 "days_left": (rider.license_end_date - on).days,
             })
         total = len(riders)
+        labels = {"valid": _("Valid"), "expired": _("Expired"), "learner": _("Learner's permit"),
+                  "none": _("No licence"), "missing": _("Missing information")}
         return {
-            "accidents": {"value": len(accidents), "days": config.accident_window_days,
-                          "per_100": round(100.0 * len(accidents) / active_bikes, 1) if active_bikes else None,
-                          "domain": [("id", "in", accidents.ids)],
-                          "workshop": len(logs), "workshop_domain": [("id", "in", logs.ids)],
-                          "workshop_types": ", ".join(service_types.mapped("name"))},
-            "licences": {
-                "total": total, "notice_days": config.licence_notice_days,
-                "counts": {k: {"count": len(v), "pct": self._pct(len(v), total), "domain": [("id", "in", v)]}
-                           for k, v in groups.items()},
-                "learner_supported": False,
-                "expiring": expiring_rows,
-            },
+            "total": total, "notice_days": config.licence_notice_days,
+            "rows": [{"key": k, "label": labels[k], "count": len(groups[k]), "pct": self._pct(len(groups[k]), total),
+                      "domain": [("id", "in", groups[k])]} for k in self.LICENCE_GROUPS],
+            "counts": {k: {"count": len(v), "pct": self._pct(len(v), total), "domain": [("id", "in", v)]}
+                       for k, v in groups.items()},
+            "expiring_count": {"count": len(expiring), "pct": self._pct(len(expiring), total),
+                               "domain": [("id", "in", expiring.ids)]},
+            "learner_supported": True,
+            "expiring": expiring_rows,
         }
 
     def _history(self, metric_codes, period_type, limit_periods):
@@ -399,7 +506,9 @@ class GhKpiService(models.AbstractModel):
         snaps = self.env["gh.kpi.snapshot"].sudo().search(
             [("metric_code", "in", metric_codes), ("period_type", "=", period_type),
              ("company_id", "=", self.env.company.id)], order="period_end asc")
-        ends = sorted(set(snaps.mapped("period_end")))[-limit_periods:]
+        ends = sorted(set(snaps.mapped("period_end")))
+        if limit_periods:
+            ends = ends[-limit_periods:]
         series = defaultdict(dict)
         for snap in snaps:
             if snap.period_end in ends:
@@ -409,6 +518,8 @@ class GhKpiService(models.AbstractModel):
 
     # ------------------------------------------------------------------ history
     def _range_start(self, range_key, grain, on):
+        if range_key == "all":  # round2-riders: no 12-month limit; None = from the first record
+            return None
         if range_key == "ytd":
             return on.replace(month=1, day=1)
         if range_key == "12m":
@@ -522,14 +633,25 @@ class GhKpiService(models.AbstractModel):
                           "pct": round(100.0 * (last_close - first_open) / first_open, 1) if first_open else None}
         snaps = self.env["gh.kpi.snapshot"].sudo().search([
             ("period_type", "=", grain), ("period_end", "in", ends), ("company_id", "=", self.env.company.id),
-            ("metric_code", "in", ["R05", "R06"])])
+            ("metric_code", "in", ["R05", "R06", "R07"])])
         demo, unassigned = defaultdict(dict), defaultdict(dict)
+        prefix = f"group:{product_group_id}|" if product_group_id else ""
         for snap in snaps:
             key = fields.Date.to_string(snap.period_end)
+            dim = snap.dim_key or ""
             if snap.metric_code == "R05":
-                demo[key][snap.dim_key.split(":", 1)[1]] = snap.value_count
-            elif snap.dim_key:
-                unassigned[key][snap.dim_key.split(":", 1)[1]] = snap.value_count
+                demo[key][dim.split(":", 1)[1]] = snap.value_count
+                continue
+            # round2-riders (D1): count and fleet size at each date; group dims when a product filter is on
+            if prefix and not dim.startswith(prefix):
+                continue
+            if not prefix and dim.startswith("group:"):
+                continue
+            dim = dim[len(prefix):]
+            if snap.metric_code == "R06":
+                unassigned[key][dim.split(":", 1)[1] if dim else "total"] = snap.value_count
+            elif dim == "kind:fleet":
+                unassigned[key]["fleet"] = snap.value_count
         return {
             "grain": grain, "range": range_key, "periods": [g["end"] for g in growth],
             "active": [g["closing"] for g in growth], "growth": growth,
@@ -541,13 +663,21 @@ class GhKpiService(models.AbstractModel):
             "assumptions": [
                 _("Past status comes from Odoo's change history; before a contract's first change, its first old value."),
                 _("Unassigned history uses the tracked vehicle state and today's tags."),
+                _("Fleet size and product-group splits of past dates exist from the snapshots taken after 4 Dec 2026; "
+                  "re-run the history backfill with Overwrite to fill earlier dates."),
             ],
         }
+
+    def _snap_type_at(self, end):
+        """Week snapshots when the end has them, else month (a month end that is not a Sunday)."""
+        Snap = self.env["gh.contract.snapshot"].sudo()
+        base = [("company_id", "=", self.env.company.id), ("period_end", "=", end)]
+        return "week" if Snap.search_count(base + [("period_type", "=", "week")], limit=1) else "month"
 
     def _riders_core_hist(self, end, product_group_id):
         """R01-R05, R08 at a past period end, from contract snapshots."""
         config = self.env["gh.dashboard.config"]._get_config()
-        domain = [("period_type", "=", "week"), ("period_end", "=", end), ("is_active", "=", True),
+        domain = [("period_type", "=", self._snap_type_at(end)), ("period_end", "=", end), ("is_active", "=", True),
                   ("company_id", "=", self.env.company.id)]
         if product_group_id:
             domain.append(("product_group_id", "=", product_group_id))
@@ -702,7 +832,7 @@ class GhKpiService(models.AbstractModel):
             checks.append({"code": "P01", "ok": contracts >= total,
                            "message": _("%(c)s active contracts for %(t)s riders; %(m)s riders hold more than one",
                                         c=contracts, t=total, m=len(core["multi_contract_riders"]))})
-        if fleet.get("ok"):
+        if fleet.get("ok") and fleet.get("matrix"):
             s07 = sum(r["total"] for r in fleet["matrix"]["rows"])
             checks.append({"code": "R07", "ok": s07 == fleet["fleet_total"] and not fleet["uncategorised"],
                            "message": _("Vehicle categories sum to %(s)s of %(t)s; %(u)s match no category rule "
@@ -734,22 +864,41 @@ class GhKpiService(models.AbstractModel):
                 "days_since": (today - last).days if last else None}
 
     @api.model
-    def get_riders_dashboard(self, product_group_id=None, grain="week", as_of=False, range_key="26w"):
-        """Riders & Customers payload. Today = live; a past week end = snapshots."""
+    def get_riders_dashboard(self, product_group_id=None, grain="week", as_of=False, range_key="26w",
+                             period_type=False, ref_date=False, date_from=False, date_to=False):
+        """Riders & Customers payload for one period (shared period control, C1).
+
+        Running period = live status today. Past period = status read from the latest snapshot inside it;
+        nothing recorded = "no data" on those panels, never today's numbers. Flows (new customers, exits,
+        accidents, incidents) are counted over the period's dates. The old ``as_of`` (a week end) still works."""
         self._check_access()
-        on, historic = self._as_of(as_of)
+        if as_of and not period_type:
+            period_type, ref_date = "week", as_of
+        period = self._resolve_period(period_type, ref_date, date_from, date_to)
+        historic, on = period["historic"], period["_on"]
         product_group_id = product_group_id or None
-        if historic:
-            core = self._panel(self._riders_core_hist, on, product_group_id)
-            fleet = {"ok": False, "error": "live_only"}
-        else:
+        snap_end = self._snapshot_end_in(period) if historic else None
+        if not historic:
             core = self._panel(self._riders_core, on, product_group_id)
             fleet = self._panel(self._fleet, on, product_group_id)
+            matrix = {"ok": True} if fleet.get("ok") else fleet
+            licences = self._panel(self._licences, on, product_group_id)
+        else:
+            what_status = _("rider status")
+            core = self._panel(self._riders_core_hist, snap_end, product_group_id) if snap_end \
+                else self._no_data(period, what_status)
+            hist = self._fleet_hist(snap_end, product_group_id) if snap_end else None
+            fleet = dict(hist, ok=True) if hist else self._no_data(period, _("fleet status"))
+            matrix = self._no_data(period, _("the vehicle distribution is kept live only"))
+            licences = self._no_data(period, _("licences are kept live only"))
+        active_bikes = fleet["on_contract"]["value"] if fleet.get("ok") else None
         groups = self.env["gh.product.group"].sudo().search([])
         last_snapshot = self.env["gh.kpi.snapshot"].sudo().search(
             [("company_id", "=", self.env.company.id)], order="period_end desc", limit=1)
         return {
-            "as_of": fields.Date.to_string(on),
+            "as_of": fields.Date.to_string(snap_end or on),
+            "period": self._period_payload(period),
+            "snapshot_end": fields.Date.to_string(snap_end) if snap_end else False,
             "computed_at": fields.Datetime.to_string(fields.Datetime.now()),
             "company": self.env.company.name,
             "product_groups": self._group_payload(groups),
@@ -757,14 +906,43 @@ class GhKpiService(models.AbstractModel):
             "last_snapshot": fields.Date.to_string(last_snapshot.period_end) if last_snapshot else False,
             "core": core,
             "fleet": fleet,
+            "fleet_matrix": matrix,
             "historic": historic,
-            "as_of_options": self._as_of_options(),
+            "flows": self._panel(self._riders_flows, period, product_group_id, core),
             "referrals": self._panel(self._referrals, on, product_group_id),
-            "safety": self._panel(self._safety, on, product_group_id) if not historic else {"ok": False, "error": "live_only"},
-            "history": self._panel(lambda: self._history(["R01", "R05", "R06"], grain, 26 if grain == "week" else 12)),
+            "safety": self._panel(self._safety, period, product_group_id, active_bikes, grain, range_key),
+            "licences": licences,
+            "history": self._panel(lambda: self._history(["R01", "R05", "R06"], grain, None)),
             "trends": self._panel(self._riders_trends, on, product_group_id, grain, range_key),
             "checks": self._riders_checks(core, fleet),
             "is_manager": self.env.user.has_group("Greenhub_dashboards.group_gh_dashboard_manager"),
+        }
+
+    def _riders_flows(self, period, product_group_id, core):
+        """New customers (first-time, returning) and exits over the period's dates (round2-riders, C1).
+
+        First-time / returning come from contract start dates (exact for any dates). Exits = riders active at the
+        opening (the snapshot on the day before the period starts, else the latest one before it) who are not
+        active at the period's status date (live while it runs, else the snapshot used for the status figures)."""
+        start, on = period["_start"], period["_on"]
+        first, returning = self._onboarding_ids(start, on, product_group_id)
+        Snap = self.env["gh.contract.snapshot"].sudo()
+        opening = Snap.search([("company_id", "=", self.env.company.id), ("period_end", "<", start)],
+                              order="period_end desc", limit=1)
+        exits = None
+        if opening and core.get("ok"):
+            ptype = self._snap_type_at(opening.period_end)
+            sets, _c = self._active_sets(ptype, [opening.period_end], product_group_id)
+            closing = set(core["active_riders"]["domain"][0][2])
+            ids = sorted(sets.get(opening.period_end, set()) - closing)
+            exits = {"value": len(ids), "domain": [("id", "in", ids)],
+                     "opening": len(sets.get(opening.period_end, set())),
+                     "since": fields.Date.to_string(opening.period_end)}
+        return {
+            "date_from": fields.Date.to_string(start), "date_to": fields.Date.to_string(on),
+            "first_time": {"value": len(first), "domain": [("id", "in", sorted(first))]},
+            "returning": {"value": len(returning), "domain": [("id", "in", sorted(returning))]},
+            "exits": exits,
         }
 
     @api.model
@@ -786,6 +964,96 @@ class GhKpiService(models.AbstractModel):
             ("R06", "kind:refinancing", 0.0, fleet["unassigned"]["refinancing"]),
         ]
         return rows
+
+    # ---------------------------------------------------------- round2-riders: vehicle snapshot dimensions (D1)
+    def _fleet_snapshot_rows(self, categories, ever, row_key):
+        """Snapshot rows for fleet size, on contract and unassigned per product group at one date.
+
+        categories: {vehicle_id: category} (vehicles that existed at the date); ever: ids that had a started
+        contract by then; row_key: {vehicle_id: group id | 'unmapped' | 'nomodel'}. Same rules as _fleet."""
+        config = self.env["gh.dashboard.config"]._get_config()
+        fleet = [vid for vid, cat in categories.items() if not (config.exclude_test_vehicles and cat == "test")]
+        total = len(fleet)
+        per = defaultdict(Counter)
+        for vid in fleet:
+            key = row_key.get(vid, UNMAPPED)
+            cat = categories[vid]
+            per[key]["fleet"] += 1
+            if cat == "on_contract":
+                per[key]["on_contract"] += 1
+            elif cat == "available":
+                per[key]["new" if vid not in ever else "refinancing"] += 1
+        available = sum(c["new"] + c["refinancing"] for c in per.values())
+        on_contract = sum(c["on_contract"] for c in per.values())
+        rows = [("R06", "", self._pct(available, total) or 0.0, available),
+                ("R07", "kind:fleet", 0.0, total),
+                ("R07", "kind:on_contract", self._pct(on_contract, total) or 0.0, on_contract)]
+        for key, c in per.items():
+            rows += [("R06", f"group:{key}|kind:new", 0.0, c["new"]),
+                     ("R06", f"group:{key}|kind:refinancing", 0.0, c["refinancing"]),
+                     ("R07", f"group:{key}|kind:fleet", 0.0, c["fleet"]),
+                     ("R07", f"group:{key}|kind:on_contract", 0.0, c["on_contract"])]
+        return rows
+
+    def _fleet_hist(self, end, product_group_id):
+        """R06/R07 tiles and the unassigned-by-product table at a past date, from stored KPI snapshots.
+        Vehicle lists are not snapshotted, so the figures drill to the stored values."""
+        snaps = self.env["gh.kpi.snapshot"].sudo().search([
+            ("company_id", "=", self.env.company.id), ("period_end", "=", end),
+            ("metric_code", "in", ["R06", "R07"])])
+        if not snaps.filtered(lambda x: x.metric_code == "R06"):
+            return None
+        ptype = "week" if snaps.filtered(lambda x: x.period_type == "week") else "month"
+        vals = {(x.metric_code, x.dim_key or ""): x.value_count for x in snaps if x.period_type == ptype}
+        ds = fields.Date.to_string(end)
+
+        def drill(label, dims):
+            return {"kind": "kpi_snapshots", "args": {"metric_codes": ["R06", "R07"], "period_type": ptype,
+                                                      "period_end": ds, "dim_keys": dims, "label": label}}
+
+        groups = self.env["gh.product.group"].sudo().search([])
+        keys = [(g.id, g.name, g.color_slot) for g in groups] + [
+            (UNMAPPED, _("Model not in a product group"), False), (NO_MODEL, _("No model set"), False)]
+        if product_group_id:
+            keys = [k for k in keys if k[0] == product_group_id]
+        has_groups = any(k[1].startswith("group:") for k in vals)
+        if product_group_id and not has_groups:
+            return None
+        get = lambda dim: vals.get(("R07" if "fleet" in dim or "on_contract" in dim else "R06", dim), 0)
+        if product_group_id:
+            p = f"group:{product_group_id}|"
+            new, refi = get(p + "kind:new"), get(p + "kind:refinancing")
+            total, on_contract = vals.get(("R07", p + "kind:fleet")), get(p + "kind:on_contract")
+            dims = [p + "kind:new", p + "kind:refinancing", p + "kind:fleet", p + "kind:on_contract"]
+        else:
+            new, refi = vals.get(("R06", "kind:new"), 0), vals.get(("R06", "kind:refinancing"), 0)
+            total, on_contract = vals.get(("R07", "kind:fleet")), vals.get(("R07", "kind:on_contract"))
+            dims = ["", "kind:new", "kind:refinancing", "kind:fleet", "kind:on_contract"]
+        value = new + refi
+        rows = []
+        if has_groups:
+            for gid, name, slot in keys:
+                p = f"group:{gid}|"
+                n, r = get(p + "kind:new"), get(p + "kind:refinancing")
+                if gid in (UNMAPPED, NO_MODEL) and not n + r:
+                    continue
+                rows.append({"key": gid, "group_id": gid if gid not in (UNMAPPED, NO_MODEL) else False, "label": name,
+                             "slot": slot, "warn": gid in (UNMAPPED, NO_MODEL),
+                             "new": {"value": n, "drill": drill(_("Unassigned new · %s", name), [p + "kind:new"])},
+                             "refinancing": {"value": r, "drill": drill(_("Unassigned re-financing · %s", name),
+                                                                         [p + "kind:refinancing"])},
+                             "total": {"value": n + r, "drill": drill(_("Unassigned · %s", name),
+                                                                      [p + "kind:new", p + "kind:refinancing"])},
+                             "pct": self._pct(n + r, total) if total else None})
+        return {
+            "live": False, "snapshot_end": ds, "fleet_total": total,
+            "test_excluded": 0, "fleet_drill": drill(_("Fleet"), dims),
+            "unassigned": {"value": value, "pct": self._pct(value, total) if total else None, "new": new,
+                           "refinancing": refi, "drill": drill(_("Unassigned e-bodas"), dims[:3] if not product_group_id else dims[:2])},
+            "unassigned_rows": rows,
+            "on_contract": {"value": on_contract, "pct": self._pct(on_contract, total) if total and on_contract is not None else None,
+                            "drill": drill(_("Vehicles on contract"), [d for d in dims if "on_contract" in d])},
+        }
 
 
 class GhLicenceReminder(models.AbstractModel):

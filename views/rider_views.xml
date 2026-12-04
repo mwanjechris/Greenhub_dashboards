@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- round2-riders (D3): permit type next to the licence fields on the rider form -->
+    <record id="view_rider_form_gh_permit" model="ir.ui.view">
+        <field name="name">rider.form.gh.permit</field>
+        <field name="model">rider</field>
+        <field name="inherit_id" ref="greenhub.view_rider_form"/>
+        <field name="arch" type="xml">
+            <field name="license_status" position="after">
+                <field name="gh_permit_type"/>
+            </field>
+        </field>
+    </record>
+</odoo>

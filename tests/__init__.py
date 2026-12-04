@@ -6,3 +6,4 @@ from . import test_drill
 from . import test_accounting
 from . import test_guide
 from . import test_budget_lines_access
+from . import test_riders_round2

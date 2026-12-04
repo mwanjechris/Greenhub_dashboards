@@ -17,6 +17,7 @@
         "data/default_rules.xml",
         "data/cron.xml",
         "views/config_views.xml",
+        "views/rider_views.xml",
         "views/snapshot_views.xml",
         "views/drill_views.xml",
         "views/config2_views.xml",

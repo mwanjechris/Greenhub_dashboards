@@ -214,10 +214,13 @@ class GhKpiServiceDrill(models.AbstractModel):
                                    views=[[self._drill_view("Greenhub_dashboards.view_gh_contract_snapshot_drill_list"), "list"],
                                           [False, "form"]])
 
-    def _drill_kpi_snapshots(self, metric_codes=(), period_type="week", period_end=None, label=None):
-        snaps = self.env["gh.kpi.snapshot"].search([
-            ("metric_code", "in", list(metric_codes)), ("period_type", "=", period_type),
-            ("period_end", "=", self._d(period_end)), ("company_id", "=", self.env.company.id)])
+    def _drill_kpi_snapshots(self, metric_codes=(), period_type="week", period_end=None, label=None, dim_keys=None):
+        """Stored KPI values for one period; dim_keys (round2-riders) narrows to the dimensions of one figure."""
+        domain = [("metric_code", "in", list(metric_codes)), ("period_type", "=", period_type),
+                  ("period_end", "=", self._d(period_end)), ("company_id", "=", self.env.company.id)]
+        if dim_keys is not None:
+            domain.append(("dim_key", "in", [k or "" for k in dim_keys]))
+        snaps = self.env["gh.kpi.snapshot"].search(domain)
         return self._window_action("gh.kpi.snapshot", snaps.ids, _("%(label)s · stored KPI values · %(end)s",
                                    label=label or ", ".join(metric_codes), end=period_end))
 
@@ -316,12 +319,15 @@ class GhKpiServiceDrill(models.AbstractModel):
         ids, _returning = self._onboarding_ids(date_from, date_to, product_group_id or None)
         return self._window_action("rider", ids, label or _("First-time riders"))
 
-    def _drill_fleet_cell(self, group_id=None, category=None, on=None, product_group_id=None, label=None):
-        """Vehicles in one cell of the vehicle-distribution matrix (live)."""
+    def _drill_fleet_cell(self, group_id=None, category=None, on=None, product_group_id=None, label=None, row_key=None):
+        """Vehicles in one cell of the vehicle-distribution matrix (live). row_key (round2-riders) picks the
+        special rows ('unmapped', 'nomodel') that share group_id False."""
         fleet = self._fleet(self._d(on) or self._today(), product_group_id or None)
         ids = []
         for row in fleet["matrix"]["rows"]:
-            if group_id is None or row.get("group_id") == group_id:
+            if row_key is not None and row.get("key") != row_key:
+                continue
+            if row_key is not None or group_id is None or row.get("group_id") == group_id:
                 for cell in row["cells"]:
                     if category is None or cell["category"] == category:
                         ids += cell["domain"][0][2]

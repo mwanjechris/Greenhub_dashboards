@@ -21,6 +21,8 @@ COLOR_SLOTS = [
     ("iqube", "Slot 2 (amber, always direct-labelled)"),
     ("niu", "Slot 3 (violet)"),
     ("s4", "Slot 4 (orange)"),
+    ("s5", "Slot 5 (teal)"),  # round2-riders: room for the TVS ALPHA E-HLX / WYLEX groups (D10)
+    ("s6", "Slot 6 (magenta)"),
 ]
 
 
