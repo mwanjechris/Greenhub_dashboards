@@ -9,6 +9,7 @@ import io
 import xlsxwriter
 
 from odoo import _, api, fields, models
+from odoo.exceptions import AccessError
 
 from .gh_kpi_portfolio import PAR_LABELS, RISK_LABELS
 
@@ -25,8 +26,11 @@ class GhKpiServiceExport(models.AbstractModel):
 
     @api.model
     def get_contract_list_xlsx(self, product_group_id=False):
-        """Base64 xlsx of the active contracts: {filename, content, mimetype, rows, totals}."""
+        """Base64 xlsx of the active contracts: {filename, content, mimetype, rows, totals}.
+        Offered on Riders and Portfolio, so either of those dashboards' groups may download it."""
         self._check_access()
+        if not any(self.env.user.has_group(self.DASHBOARD_GROUPS[k][0]) for k in ("riders", "portfolio")):
+            raise AccessError(_("The contract list needs access to the Riders or the Portfolio dashboard."))
         today, rows, late = self._contract_list_rows(product_group_id or False)
         Contract = self.env["rider.contract"].sudo()
         state_labels = dict(Contract._fields["state"]._description_selection(self.env))

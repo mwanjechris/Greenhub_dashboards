@@ -447,7 +447,7 @@ class GhHistoryService(models.AbstractModel):
         out.setdefault("check7", []).append(f"{end}: " + ("; ".join(diffs) if diffs else "matches"))
 
     @api.model
-    def comparison_csv(self, period_type="week"):
+    def _comparison_csv(self, period_type="week"):
         """Per period: the figures Green Hub keeps by hand, for sign-off against their sheets."""
         snaps = self.env["gh.kpi.snapshot"].sudo().search(
             [("period_type", "=", period_type), ("company_id", "=", self.env.company.id),
@@ -496,7 +496,7 @@ class GhBackfillWizard(models.TransientModel):
             raise UserError(_("Only a Dashboard Manager can run the backfill."))
         types = [t for t, on in (("week", self.weekly), ("month", self.monthly)) if on]
         written = self.env["gh.history.service"].backfill(self.date_from, self.date_to, types, self.force)
-        csv_text = self.env["gh.history.service"].comparison_csv("week")
+        csv_text = self.env["gh.history.service"]._comparison_csv("week")
         check7 = written.get("check7", [])
         self.write({
             "result": _("Written: %(w)s weekly and %(m)s monthly periods, by %(u)s at %(t)s.",

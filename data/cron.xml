@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+    <!-- noupdate: once installed, whether a job runs is the admin's choice; an upgrade must not switch it back on -->
+    <data noupdate="1">
     <!-- Sunday 23:30 Africa/Kampala = 20:30 UTC. Live KPIs are exact only for
          "today", so the job writes the week that ends on the day it runs. -->
     <record id="ir_cron_gh_weekly_snapshot" model="ir.cron">
@@ -21,4 +23,5 @@
         <field name="interval_type">days</field>
         <field name="active" eval="True"/>
     </record>
+    </data>
 </odoo>

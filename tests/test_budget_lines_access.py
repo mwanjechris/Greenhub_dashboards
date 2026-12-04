@@ -119,6 +119,10 @@ class TestDashboardAccess(TransactionCase):
         with self.assertRaises(AccessError):
             svc.get_budget_dashboard()
         svc._check_access("collections")  # no error
+        with self.assertRaises(AccessError, msg="contract list belongs to Riders / Portfolio"):
+            svc.get_contract_list_xlsx()
+        self.assertFalse(hasattr(type(self.env["gh.history.service"]), "comparison_csv"),
+                         "no public, unchecked RPC entry point on the history service")
         manager = self.env.ref("Greenhub_dashboards.group_gh_dashboard_manager")
         for key in ("riders", "portfolio", "collections", "budget"):
             self.assertIn(self.env.ref(f"Greenhub_dashboards.group_gh_dash_{key}"), manager.all_implied_ids)
